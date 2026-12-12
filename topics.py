@@ -1,7 +1,6 @@
 """Консольный ввод, демонстрационные задачи и графики."""
 
 from math import fsum, sqrt
-from pathlib import Path
 
 from approximation import cubic_spline, least_squares, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import differentiate
@@ -37,24 +36,24 @@ def points(custom, default_x, default_y):
     return default_x, default_y
 
 
-def save_plot(filename, title, xlabel, ylabel, draw):
+def show_plot(title, xlabel, ylabel, draw):
     try:
-        from matplotlib.figure import Figure
+        from matplotlib import pyplot as plt
     except ImportError:
         print("Для графиков установите Matplotlib: python -m pip install -r requirements.txt")
         return
 
-    figure = Figure(figsize=(8, 4.3), layout="constrained")
-    ax = figure.subplots()
-    draw(ax)
-    ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
-    ax.grid(alpha=0.25)
-    if ax.get_legend_handles_labels()[0]:
-        ax.legend()
-    path = Path("plots") / filename
-    path.parent.mkdir(exist_ok=True)
-    figure.savefig(path, dpi=135)
-    print(f"График сохранён: {path}")
+    figure, ax = plt.subplots(figsize=(8, 4.3), layout="constrained")
+    try:
+        draw(ax)
+        ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
+        ax.grid(alpha=0.25)
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend()
+        plt.show(block=True)
+    finally:
+        plt.close(figure)
+
 
 
 def system(custom):
@@ -84,7 +83,7 @@ def system(custom):
         ax.set_yscale("symlog", linthresh=eps)
         ax.axhline(eps, linestyle="--", color="tab:orange", label="Допуск")
 
-    save_plot("system.png", "Метод Ньютона для системы", "Итерация", "max |Δxᵢ|", draw)
+    show_plot("Метод Ньютона для системы", "Итерация", "max |Δxᵢ|", draw)
 
 
 def scalar(custom):
@@ -116,7 +115,7 @@ def scalar(custom):
         ax.axvspan(lo, hi, color="tab:orange", alpha=0.25, label="Отрезок после деления")
         ax.scatter([root], [f(root)], color="tab:red", label="Корень", zorder=3)
 
-    save_plot("root.png", "Отделение и уточнение корня", "x", "f(x)", draw)
+    show_plot("Отделение и уточнение корня", "x", "f(x)", draw)
 
 
 def approximate(custom):
@@ -148,7 +147,7 @@ def approximate(custom):
         ax.scatter(xs, ys, color="black", label="Узлы", zorder=3)
         ax.axvline(x, color="0.65", linestyle=":")
 
-    save_plot("approximation.png", "Интерполяция и аппроксимация", "x", "y", draw)
+    show_plot("Интерполяция и аппроксимация", "x", "y", draw)
 
 
 def quadratures(custom):
@@ -175,7 +174,7 @@ def quadratures(custom):
         for method, errors in local_errors.items():
             ax.plot(range(1, n + 1), errors, ".-", label=method)
 
-    save_plot("integration.png", "Оценки Рунге на частичных отрезках", "Номер отрезка", "Оценка Rᵢ", draw)
+    show_plot("Оценки Рунге на частичных отрезках", "Номер отрезка", "Оценка Rᵢ", draw)
 
 
 def formatted(values):
@@ -202,7 +201,7 @@ def derivative(custom):
             ax.scatter(xs, ys, color="black", label="Узлы", zorder=3)
             ax.scatter([x], [y], color="tab:red", zorder=4)
 
-        save_plot("derivative.png", "Численная производная", "x", "y", draw)
+        show_plot("Численная производная", "x", "y", draw)
 
 
 TOPICS = {
