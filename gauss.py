@@ -55,10 +55,10 @@ def gauss(matrix, mode):
                 continue
             factor = value / main_element
             print(f"Множитель для строки {i + 1}: ({value}) / ({main_element}) = {factor}")
-            print(f"Строка {i + 1} = строка {i + 1} − ({factor}) * строка {k + 1}")
+            print(f"Строка {i + 1} = строка {i + 1} - ({factor}) * строка {k + 1}")
             for j in range(k, n + 1):
                 matrix[i][j] -= factor * matrix[k][j]
-            print(f"В столбце {k + 1} получилось {value} − ({factor}) * ({main_element}) = {matrix[i][k]}")
+            print(f"В столбце {k + 1} получилось {value} - ({factor}) * ({main_element}) = {matrix[i][k]}")
 
         if k + 1 < n:
             print("После вычитания")
@@ -77,7 +77,7 @@ def gauss(matrix, mode):
         diagonal = matrix[i][i]
         value = (right - known_sum) / diagonal
         answer[variables[i]] = value
-        print(f"{variables[i]} = ({right} − ({known_sum})) / ({diagonal}) = {value}")
+        print(f"{variables[i]} = ({right} - ({known_sum})) / ({diagonal}) = {value}")
 
     print("\nОтвет:")
     for i in range(n):

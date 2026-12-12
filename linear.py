@@ -39,7 +39,7 @@ def back(matrix, column):
             print(f"Подставляем x{j + 1} = {x[j]}: ({matrix[i][j]}) * ({x[j]}) = {term}")
             total += term
         x[i] = (matrix[i][column] - total) / matrix[i][i]
-        print(f"x{i + 1} = ({matrix[i][column]} − ({total})) / ({matrix[i][i]}) = {x[i]}")
+        print(f"x{i + 1} = ({matrix[i][column]} - ({total})) / ({matrix[i][i]}) = {x[i]}")
     return x
 
 
@@ -67,7 +67,7 @@ def lower_triangular(a, b):
         lower = identity(n)
         for i in range(k + 1, n):
             lower[i][k] = -matrix[i][k] / pivot
-            print(f"В L ставим число −({matrix[i][k]}) / ({pivot}) = {lower[i][k]} "
+            print(f"В L ставим число -({matrix[i][k]}) / ({pivot}) = {lower[i][k]} "
                   f"в строку {i + 1}, столбец {k + 1}")
 
         print(f"Матрица L{k + 1}")
@@ -110,7 +110,7 @@ def iterative(a, b, x, eps, steps, seidel):
         for j in range(n):
             if i == j or a[i][j] == 0:
                 continue
-            sign = "−" if a[i][j] > 0 else "+"
+            sign = "-" if a[i][j] > 0 else "+"
             coefficient = abs(a[i][j])
             term = f"x{j + 1}"
             if coefficient != 1:
@@ -139,15 +139,15 @@ def iterative(a, b, x, eps, steps, seidel):
             x[i] = (b[i] - total) / a[i][i]
             if terms:
                 print("Подставляем: " + " + ".join(terms))
-            print(f"x{i + 1} = ({b[i]:g} − ({total:.8g})) / ({a[i][i]:g}) = {x[i]:.8g}")
+            print(f"x{i + 1} = ({b[i]:g} - ({total:.8g})) / ({a[i][i]:g}) = {x[i]:.8g}")
 
         biggest_change = 0
         for i in range(n):
             change = abs(x[i] - old[i])
-            print(f"Изменение x{i + 1}: |{x[i]:.8g} − ({old[i]:.8g})| = {change:.8g}")
+            print(f"Изменение x{i + 1}: |{x[i]:.8g} - ({old[i]:.8g})| = {change:.8g}")
             biggest_change = max(biggest_change, change)
 
-        print(f"Самое большое изменение: {biggest_change:.8g}")
+        print(f"Самое большое изменение: {biggest_change:.8g}; допуск: {eps:.8g}")
         if biggest_change <= eps:
             print("Ответ:", ", ".join(f"{value:.8g}" for value in x))
             return x

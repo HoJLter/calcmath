@@ -9,7 +9,7 @@ def tolerance(eps, steps):
         raise ValueError("Точность и число итераций должны быть положительными.")
 
 
-def bisect(f, a, b, eps=1e-3, steps=200):
+def bisect(f, a, b, eps=1e-3, steps=200, *, trace=None):
     """Возвращает отрезок, содержащий корень непрерывной функции."""
     tolerance(eps, steps)
     if not finite(a) < finite(b):
@@ -21,13 +21,15 @@ def bisect(f, a, b, eps=1e-3, steps=200):
         return b, b
     if (fa < 0) == (fb < 0):
         raise ValueError("На концах отрезка нужны значения разных знаков.")
-    for _ in range(steps):
+    for step in range(1, steps + 1):
         if b - a <= eps:
             return a, b
         mid = a / 2 + b / 2
         if mid == a or mid == b:
             raise ValueError("Достигнут предел точности представления чисел.")
         fm = finite(f(mid))
+        if trace is not None:
+            trace(step, a, b, mid, fa, fm)
         if fm == 0:
             return mid, mid
         if (fa < 0) == (fm < 0):
@@ -65,7 +67,7 @@ def newton_root(f, derivative, start, eps=1e-10, steps=100):
     return refine_root(f, update, start, eps, steps)
 
 
-def newton_system(functions, jacobian, start, eps=1e-10, steps=100):
+def newton_system(functions, jacobian, start, eps=1e-10, steps=100, *, trace=None):
     """Решает J(x)·Δ = −F(x), возвращает решение и размеры шагов."""
     tolerance(eps, steps)
     n = len(start)
@@ -79,7 +81,10 @@ def newton_system(functions, jacobian, start, eps=1e-10, steps=100):
             return x, history
         matrix = [[derivative(*x) for derivative in row] for row in jacobian]
         delta = solve(matrix, [-value for value in values])
-        x = [finite(value + step) for value, step in zip(x, delta)]
+        updated = [finite(value + step) for value, step in zip(x, delta)]
+        if trace is not None:
+            trace(len(history) + 1, x, matrix, values, delta, updated)
+        x = updated
         history.append(max(map(abs, delta)))
         if history[-1] <= eps:
             return x, history
