@@ -77,13 +77,14 @@ def system(custom):
     eps, steps = settings(custom)
     answer, history = newton_system(functions, jacobian, start, eps, steps)
     print("Решение:", ", ".join(f"{name} = {value:.12g}" for name, value in zip(variables, answer)))
-    print(f"Итераций: {len(history) - 1}. Невязка ‖F‖∞: {history[-1]:.3g}")
+    print(f"Итераций: {len(history)}. Макс. изменение координат: {history[-1] if history else 0:.3g}")
 
     def draw(ax):
-        ax.semilogy(range(len(history)), [max(value, eps / 10) for value in history], "o-", label="Невязка")
+        ax.plot(range(1, len(history) + 1), history, "o-", label="Размер шага")
+        ax.set_yscale("symlog", linthresh=eps)
         ax.axhline(eps, linestyle="--", color="tab:orange", label="Допуск")
 
-    save_plot("system.png", "Метод Ньютона для системы", "Итерация", "max(‖F‖∞, ε/10)", draw)
+    save_plot("system.png", "Метод Ньютона для системы", "Итерация", "max |Δxᵢ|", draw)
 
 
 def scalar(custom):
@@ -104,8 +105,9 @@ def scalar(custom):
         root, history = refine_root(f, update, start, eps, steps)
     else:
         raise ValueError("Нажмите Enter или введите 1.")
-    print(f"f(x) = {formula}. Корень: {root:.12g}. |f(x)| = {abs(f(root)):.3g}")
-    print(f"Итераций уточнения: {len(history) - 1}")
+    print(f"f(x) = {formula}. Корень: {root:.12g}.")
+    change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
+    print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
 
     def draw(ax):
         xs = grid(a, b)

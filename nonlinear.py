@@ -43,13 +43,13 @@ def refine_root(f, update, start, eps=1e-10, steps=100):
     """Уточняет корень итерациями x_next = update(x)."""
     tolerance(eps, steps)
     x = finite(start)
-    if abs(finite(f(x))) <= eps:
+    if finite(f(x)) == 0:
         return x, [x]
     history = [x]
     for _ in range(steps):
         new = finite(update(x))
         history.append(new)
-        if abs(new - x) <= eps and abs(finite(f(new))) <= eps:
+        if abs(new - x) <= eps:
             return new, history
         x = new
     raise ValueError("Уточнение не сошлось. Проверьте формулу и начальное приближение.")
@@ -66,22 +66,21 @@ def newton_root(f, derivative, start, eps=1e-10, steps=100):
 
 
 def newton_system(functions, jacobian, start, eps=1e-10, steps=100):
-    """На каждом шаге решает J(x)·Δ = −F(x) и обновляет x."""
+    """Решает J(x)·Δ = −F(x), возвращает решение и размеры шагов."""
     tolerance(eps, steps)
     n = len(start)
     if not n or len(functions) != n or len(jacobian) != n or any(len(row) != n for row in jacobian):
         raise ValueError("Размеры системы, якобиана и начального приближения не согласованы.")
     x = [finite(value) for value in start]
-    values = [finite(f(*x)) for f in functions]
-    history = [max(map(abs, values))]
-    if history[-1] <= eps:
-        return x, history
+    history = []
     for _ in range(steps):
+        values = [finite(f(*x)) for f in functions]
+        if not any(values):
+            return x, history
         matrix = [[derivative(*x) for derivative in row] for row in jacobian]
         delta = solve(matrix, [-value for value in values])
         x = [finite(value + step) for value, step in zip(x, delta)]
-        values = [finite(f(*x)) for f in functions]
-        history.append(max(map(abs, values)))
-        if history[-1] <= eps and max(map(abs, delta)) <= eps:
+        history.append(max(map(abs, delta)))
+        if history[-1] <= eps:
             return x, history
     raise ValueError("Метод Ньютона не сошёлся за указанное число итераций.")
