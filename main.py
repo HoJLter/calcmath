@@ -2,6 +2,7 @@ from fractions import Fraction
 
 from gauss import gauss
 from linear import iterative, lower_triangular, print_matrix
+from topics import TOPICS
 
 
 def read_matrix():
@@ -29,16 +30,24 @@ def main():
         print("3. Нижние треугольные матрицы — СЛАУ и обратная матрица")
         print("4. Якоби")
         print("5. Зейдель")
+        for number, (label, _) in TOPICS.items():
+            print(f"{number}. {label}")
         print("0. Выход")
         try:
             mode = input("Выбери метод: ").strip()
             if mode == "0":
                 return
-            if mode not in ("1", "2", "3", "4", "5"):
-                print("Введи номер от 0 до 5.")
+            if mode not in ("1", "2", "3", "4", "5") and mode not in TOPICS:
+                print("Введи номер от 0 до 10.")
                 continue
 
             edit = input("Enter — готовый пример, 1 — свой ввод: ").strip()
+            if edit not in ("", "1"):
+                print("Нажми Enter или введи 1.")
+                continue
+            if mode in TOPICS:
+                TOPICS[mode][1](edit == "1")
+                continue
             if edit == "":
                 if mode in ("1", "2"):
                     matrix = [[Fraction(2), Fraction(4), Fraction(10)],
@@ -46,11 +55,8 @@ def main():
                 else:
                     matrix = [[Fraction(4), Fraction(1), Fraction(6)],
                               [Fraction(2), Fraction(5), Fraction(12)]]
-            elif edit == "1":
-                matrix = read_matrix()
             else:
-                print("Нажми Enter или введи 1.")
-                continue
+                matrix = read_matrix()
             if mode in ("1", "2"):
                 gauss(matrix, mode)
                 continue
@@ -81,7 +87,7 @@ def main():
                 print("\nМатрица A и правая часть")
                 print_matrix(matrix, bars=(len(a),))
                 iterative(a, b, start, eps, steps, seidel=(mode == "5"))
-        except (ValueError, ZeroDivisionError) as error:
+        except (ValueError, ArithmeticError) as error:
             print("Ошибка:", error)
         except (EOFError, KeyboardInterrupt):
             return

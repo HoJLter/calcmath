@@ -53,9 +53,13 @@ def lower_triangular(a, b):
     print("\nНачинаем с [A | b | I]")
     print_matrix(matrix, bars=(n, n + 1))
     for k in range(n):
+        if matrix[k][k] == 0:
+            replacement = next((i for i in range(k + 1, n) if matrix[i][k] != 0), None)
+            if replacement is None:
+                raise ValueError("Матрица вырождена. Обратной матрицы нет.")
+            matrix[k], matrix[replacement] = matrix[replacement], matrix[k]
+            print(f"Нулевой опорный элемент. Меняем строки {k + 1} и {replacement + 1}.")
         pivot = matrix[k][k]
-        if pivot == 0:
-            raise ValueError(f"На шаге {k + 1} на диагонали ноль. Здесь делить нельзя.")
         if k == n - 1:
             break
 

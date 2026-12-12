@@ -1,0 +1,87 @@
+"""Решение нелинейных уравнений и систем."""
+
+
+from numerical import finite, solve
+
+
+def tolerance(eps, steps):
+    if finite(eps) <= 0 or not isinstance(steps, int) or steps < 1:
+        raise ValueError("Точность и число итераций должны быть положительными.")
+
+
+def bisect(f, a, b, eps=1e-3, steps=200):
+    """Возвращает отрезок, содержащий корень непрерывной функции."""
+    tolerance(eps, steps)
+    if not finite(a) < finite(b):
+        raise ValueError("Левая граница должна быть меньше правой.")
+    fa, fb = finite(f(a)), finite(f(b))
+    if fa == 0:
+        return a, a
+    if fb == 0:
+        return b, b
+    if (fa < 0) == (fb < 0):
+        raise ValueError("На концах отрезка нужны значения разных знаков.")
+    for _ in range(steps):
+        if b - a <= eps:
+            return a, b
+        mid = a / 2 + b / 2
+        if mid == a or mid == b:
+            raise ValueError("Достигнут предел точности представления чисел.")
+        fm = finite(f(mid))
+        if fm == 0:
+            return mid, mid
+        if (fa < 0) == (fm < 0):
+            a, fa = mid, fm
+        else:
+            b = mid
+    if b - a <= eps:
+        return a, b
+    raise ValueError("За указанное число делений нужная ширина не достигнута.")
+
+
+def refine_root(f, update, start, eps=1e-10, steps=100):
+    """Уточняет корень итерациями x_next = update(x)."""
+    tolerance(eps, steps)
+    x = finite(start)
+    if abs(finite(f(x))) <= eps:
+        return x, [x]
+    history = [x]
+    for _ in range(steps):
+        new = finite(update(x))
+        history.append(new)
+        if abs(new - x) <= eps and abs(finite(f(new))) <= eps:
+            return new, history
+        x = new
+    raise ValueError("Уточнение не сошлось. Проверьте формулу и начальное приближение.")
+
+
+def newton_root(f, derivative, start, eps=1e-10, steps=100):
+    def update(x):
+        slope = finite(derivative(x))
+        if slope == 0:
+            raise ValueError("Производная равна нулю в текущем приближении.")
+        return x - finite(f(x)) / slope
+
+    return refine_root(f, update, start, eps, steps)
+
+
+def newton_system(functions, jacobian, start, eps=1e-10, steps=100):
+    """На каждом шаге решает J(x)·Δ = −F(x) и обновляет x."""
+    tolerance(eps, steps)
+    n = len(start)
+    if not n or len(functions) != n or len(jacobian) != n or any(len(row) != n for row in jacobian):
+        raise ValueError("Размеры системы, якобиана и начального приближения не согласованы.")
+    x = [finite(value) for value in start]
+    values = [finite(f(*x)) for f in functions]
+    history = [max(map(abs, values))]
+    if history[-1] <= eps:
+        return x, history
+    for _ in range(steps):
+        matrix = [[derivative(*x) for derivative in row] for row in jacobian]
+        delta = solve(matrix, [-value for value in values])
+        x = [finite(value + step) for value, step in zip(x, delta)]
+        values = [finite(f(*x)) for f in functions]
+        history.append(max(map(abs, values)))
+        if history[-1] <= eps and max(map(abs, delta)) <= eps:
+            return x, history
+    raise ValueError("Метод Ньютона не сошёлся за указанное число итераций.")
