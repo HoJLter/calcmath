@@ -55,6 +55,7 @@ def system(custom, plots=True):
         jacobian = [[expression(term, variables) for term in row] for row in (("2*x1", "2*x2"), ("1", "-1"))]
         start = [1.5, 0.5]
     eps, steps = settings(custom)
+    print(f"Начальное приближение x^0 = ({formatted(start)})")
     print(f"Остановка: max(abs(x_i^(n+1) - x_i^n)) <= {eps:g}. Предел шагов: {steps}.")
     print("Решаем sum_j((df_i/dx_j)(x^n) * Delta_x_j) = -f_i(x^n). Затем x^(n+1) = x^n + Delta_x.")
 
@@ -64,7 +65,8 @@ def system(custom, plots=True):
         if plots and len(shown) < visual.LIMIT:
             shown.append((step, x, matrix, updated))
         print(f"\nШаг {step}. x = ({formatted(x)})")
-        print("Частные производные в x^n | -f_i(x^n):")
+        print(f"f_i(x^n) = ({formatted(values)})")
+        print("СЛАУ для Delta_x: частные производные слева, -f_i(x^n) справа.")
         rows = [[f"{value:.9g}" for value in (*row, -rhs)] for row, rhs in zip(matrix, values)]
         print_matrix(rows, bars=(len(x),))
         print(f"Delta_x = ({formatted(delta)}); x^(n+1) = ({formatted(updated)})")
@@ -75,6 +77,7 @@ def system(custom, plots=True):
         print("Начальное приближение уже удовлетворяет системе.")
     print("Решение:", ", ".join(f"{name} = {value:.12g}" for name, value in zip(variables, answer)))
     print(f"Итераций: {len(history)}. Макс. изменение координат: {history[-1] if history else 0:.3g}")
+    print("Проверка подстановкой: f_i(x) = (" + formatted(f(*answer) for f in functions) + ")")
 
     if plots:
         visual.system_newton(functions, start, shown, answer, len(history))
@@ -86,7 +89,9 @@ def scalar(custom, plots=True, default_mode=""):
     a, b = vector(input("Границы a b: "), 2) if custom else (1.0, 2.0)
     eps, steps = settings(custom)
     bisect_eps = number(input("Допуск половинного деления [0.001]: ") or "0.001") if custom else 0.001
-    print(f"f(x) = {formula}, f(a) = {f(a):.9g}, f(b) = {f(b):.9g}")
+    print(f"Условие: f(x) = {formula}, исходный отрезок [{a:g}; {b:g}].")
+    print(f"1. Половинное деление. f(a) = {f(a):.9g}, f(b) = {f(b):.9g}.")
+    print("Вычисляем середину c. Если f(c) = 0, корень найден. Иначе оставляем половину со сменой знака.")
     print(f"Делим отрезок пополам до abs(c_next - c) <= {bisect_eps:g} или точного нуля в узле.")
 
     divisions = []
@@ -97,7 +102,7 @@ def scalar(custom, plots=True, default_mode=""):
         else:
             side = "берём правую половину" if (f_left < 0) == (f_mid < 0) else "берём левую половину"
         divisions.append((step, left, right, mid, f_left, f_mid))
-        print(f"{step}: [{left:.9g}; {right:.9g}], m = (a + b) / 2 = {mid:.9g}, f(m) = {f_mid:.9g}, {side}")
+        print(f"{step:2}. [{left:.9g}; {right:.9g}]  c = {mid:.9g}  f(c) = {f_mid:.9g}  -> {side}")
 
     lo, hi = bisect(f, a, b, bisect_eps, steps, trace=trace)
     print(f"После половинного деления: [{lo:.12g}; {hi:.12g}]")
@@ -108,22 +113,31 @@ def scalar(custom, plots=True, default_mode=""):
     start = lo / 2 + hi / 2
     derivative = update = None
     if mode in ("", "2"):
-        print("Ньютон: x_next = x - f(x) / f'(x).")
-        derivative = expression(input("f′(x) = ") if custom else "3*x^2-1")
+        print("\n2. Уточнение методом Ньютона: x_next = x - f(x) / f'(x).")
+        derivative_formula = input("f'(x) = ") if custom else "3*x^2-1"
+        derivative = expression(derivative_formula)
+        print(f"f'(x) = {derivative_formula}")
         second_formula = input("f''(x) для выбора конца по лекции [Enter — середина]: ").strip() if custom else "6*x"
         if second_formula and lo != hi:
             second = expression(second_formula)
-            start = next((end for end in (lo, hi) if f(end) * second(end) > 0), start)
+            products = [f(end) * second(end) for end in (lo, hi)]
+            print(f"Проверяем f(x) * f''(x) > 0 на концах: {formatted(products)}.")
+            start = next((end for end, product in zip((lo, hi), products) if product > 0), start)
         root, history = newton_root(f, derivative, start, eps, steps)
     elif mode == "1":
-        update = expression(input("phi(x) для x_next = phi(x): ") if custom else "(x+2)^(1/3)")
-        print("Простая итерация: x_next = phi(x).")
+        update_formula = input("phi(x) для x_next = phi(x): ") if custom else "(x+2)^(1/3)"
+        update = expression(update_formula)
+        print(f"\n2. Метод простой итерации: x_next = phi(x), где phi(x) = {update_formula}.")
         root, history = refine_root(f, update, start, eps, steps)
     else:
         raise ValueError("Нажмите Enter или введите 1 или 2.")
     print(f"Старт уточнения: x0 = {start:.12g}. Остановка: abs(x_next - x) <= {eps:g}.")
     for step, (old, new) in enumerate(zip(history, history[1:]), 1):
-        print(f"{step}: x = {old:.12g}, x_next = {new:.12g}, abs(x_next - x) = {abs(new - old):.9g}")
+        if derivative is None:
+            substitution = f"phi({old:.12g})"
+        else:
+            substitution = f"{old:.12g} - ({f(old):.9g}) / ({derivative(old):.9g})"
+        print(f"{step:2}. x_next = {substitution} = {new:.12g}; изменение = {abs(new - old):.9g}")
     print(f"Корень: {root:.12g}. Проверка подстановкой: f(x) = {f(root):.9g}.")
     change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
@@ -142,31 +156,50 @@ def approximate(custom, plots=True):
     if not basis and len(xs) == 2:
         formulas = formulas[:2]
     functions = [expression(formula) for formula in formulas]
-    newton, divided = newton_polynomial(xs, ys)
+    differences = []
+    newton, divided = newton_polynomial(xs, ys, trace=lambda k, row: differences.append((k, row)))
     linear, lines = linear_interpolation(xs, ys)
     spline, pieces = cubic_spline(xs, ys)
     fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions)
     models = {"Ньютон": newton, "Линейная": linear, "Сплайн": spline, "МНК": fit}
-    print("Узлы:", list(zip(xs, ys)))
-    print("Ньютон: a[k] = f[x0,...,xk]; P(x) = a[0] + a[1]*(x-x0) + a[2]*(x-x0)*(x-x1) + ...")
-    print("Коэффициенты a:", formatted(divided))
+    print("Условие: вычислить значения в точке x =", f"{x:g}")
+    print_matrix([[f"{i}", f"{node:.9g}", f"{value:.9g}"] for i, (node, value) in enumerate(zip(xs, ys))],
+                 headers=["i", "x_i", "y_i"])
+    print("\n1. Интерполяционный многочлен Ньютона для неравноотстоящих узлов")
+    print("f[x_i,...,x_j] = (f[x_(i+1),...,x_j] - f[x_i,...,x_(j-1)]) / (x_j - x_i).")
     print(f"Первая разность: ({ys[1]:g} - ({ys[0]:g})) / ({xs[1]:g} - ({xs[0]:g})) = {divided[1]:.9g}")
+    for order, row in differences:
+        print(f"Разности порядка {order}:", formatted(row))
+    terms = [f"({c:.9g})" + "".join(f" * (x - ({node:g}))" for node in xs[:k])
+             for k, c in enumerate(divided)]
+    print("P(x) = " + " + ".join(terms))
+    print(f"P({x:g}) = {newton(x):.10g}")
+
     i = min(bisect_right(xs, x) - 1, len(xs) - 2)
-    print(f"Для x = {x:g} используем участок [{xs[i]:g}; {xs[i+1]:g}].")
-    print(f"Линейная: L(x) = a + b*t, t = x - ({xs[i]:g}); a, b = {formatted(lines[i])}")
-    print(f"Сплайн: S(x) = a + b*t + c*t^2/2 + d*t^3/6, t = x - ({xs[i+1]:g}).")
-    a, b, c_half, d_sixth = pieces[i]
-    print(f"a_i, b_i, c_i, d_i = {formatted((a, b, 2*c_half, 6*d_sixth))}")
+    left, right = xs[i:i+2]
+    print("\n2. Кусочно-линейная интерполяция")
+    print(f"Берём отрезок [{left:g}; {right:g}].")
+    print(f"Наклон = ({ys[i+1]:g} - ({ys[i]:g})) / ({right:g} - ({left:g})) = {lines[i][1]:.9g}.")
+    print(f"L(x) = {lines[i][0]:.9g} + ({lines[i][1]:.9g}) * (x - ({left:g})).")
+    print(f"L({x:g}) = {linear(x):.10g}")
+
+    print("\n3. Кубический сплайн")
+    print("В узлах совпадают значения соседних кубиков, их первые и вторые производные.")
     print("Находим c_i из системы уравнений для сплайна. На концах c_0 = c_n = 0.")
-    print("МНК: phi(x) = sum_j(a_j * phi_j(x)), минимизируем S = sum_i((phi(x_i) - y_i)^2).")
+    print("h_i = x_i - x_(i-1); c_i:", formatted([0, *(2 * piece[2] for piece in pieces)]))
+    a, b, c_half, d_sixth = pieces[i]
+    print(f"На [{left:g}; {right:g}] берём t = x - ({right:g}).")
+    print(f"S_i(x) = {a:.9g} + ({b:.9g})*t + ({2*c_half:.9g})*t^2/2 + ({6*d_sixth:.9g})*t^3/6.")
+    print(f"S_i({x:g}) = {spline(x):.10g}")
+
+    print("\n4. Метод наименьших квадратов")
+    print("phi(x) = sum_j(a_j * phi_j(x)); минимизируем S = sum_i((phi(x_i) - y_i)^2).")
     print("Функции phi_j:", ", ".join(formulas))
-    print("Приравниваем dS/da_j к нулю. Система уравнений для a_j:")
+    print("Из dS/da_j = 0 получаем систему: слева sum_i(phi_j(x_i)*phi_k(x_i)), справа sum_i(y_i*phi_j(x_i)).")
     print_matrix([[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)],
                  bars=(len(functions),))
     print("Коэффициенты a_j:", formatted(coefficients))
-    print(f"Сумма квадратов S = {fsum((fit(node) - y)**2 for node, y in zip(xs, ys)):.8g}")
-    for name, model in models.items():
-        print(f"{name:10s} при x = {x:g}: {model(x):.10g}")
+    print(f"phi({x:g}) = {fit(x):.10g}; сумма квадратов S = {fsum((fit(node) - y)**2 for node, y in zip(xs, ys)):.8g}.")
 
     if plots:
         visual.interpolation(xs, ys, x, i, models, divided, pieces)
@@ -188,7 +221,20 @@ def quadratures(custom, plots=True):
         coarse = fsum(panel.coarse for panel in panels)
         _, order = RULES[method]
         print(f"\n{method}. На частичном отрезке I_h,i = {rule_formula}, m = (a + b) / 2.")
-        print(f"По записи в лекции: abs(I_(h/2),i - I_h,i) / (2^{order} - 1).")
+        first = panels[0]
+        h = first.right - first.left
+        center = first.left + h / 2
+        fa, fm, fb = (f(v) for v in (first.left, center, first.right))
+        print(f"Первый отрезок: [{first.left:g}; {first.right:g}], h = {h:g}.")
+        if method == "Прямоугольники (средние)":
+            substitution = f"{h:g} * ({fm:.9g})"
+        elif method == "Трапеции":
+            substitution = f"{h:g} * ({fa:.9g} + {fb:.9g}) / 2"
+        else:
+            substitution = f"{h:g} * ({fa:.9g} + 4 * {fm:.9g} + {fb:.9g}) / 6"
+        print(f"I_h,1 = {substitution} = {first.coarse:.9g}.")
+        print(f"Оценка по записи в лекции: abs({first.fine:.9g} - {first.coarse:.9g}) / (2^{order} - 1)"
+              f" = {first.error:.9g}.")
         print(f"I_h = {coarse:.11g}, I_(h/2) = {value:.11g}, сумма оценок = {error:.4g}")
         print("  Отрезок                   I_h,i        I_(h/2),i   Оценка")
         for panel in panels:
@@ -225,15 +271,28 @@ def derivative(custom, plots=True):
     print("x_i:   ", formatted(xs))
     print("U(x_i):", formatted(ys))
     print(f"Ищем U^({order})(x*) при x* = {x:g}.")
-    print(f"U^({order})(x*) ≈ C0 * U(x0) + ... + C{len(xs)-1} * U(x{len(xs)-1}).")
+    print(f"\n1. Записываем формулу: U^({order})(x*) ≈ C0 * U(x0) + ... + C{len(xs)-1} * U(x{len(xs)-1}).")
+    print("\n2. Находим C_i. По очереди подставляем U(x) = 1, x - x0, (x - x0)^2, ...")
+    print("Слева берём значения выбранной функции в узлах. Справа — её производную в x*.")
     for k, (row, target) in enumerate(zip(matrix, rhs)):
         function_name = "1" if k == 0 else f"(x - x0)^{k}"
         lhs = " + ".join(f"({v:.9g}) * C{i}" for i, v in enumerate(row))
-        print(f"U(x) = {function_name}: {lhs} = {target:.9g}")
+        print(f"U(x) = {function_name}:")
+        if k < order:
+            print(f"  Производная порядка {order} равна 0.")
+        else:
+            multiplier = 1
+            for factor in range(k - order + 1, k + 1):
+                multiplier *= factor
+            print(f"  Справа: {multiplier} * ({x:g} - ({xs[0]:g}))^{k-order} = {target:.9g}")
+        print(f"  {lhs} = {target:.9g}")
+    print("\n3. Решаем полученную СЛАУ методом Гаусса.")
     print("Коэффициенты C_i:", formatted(coefficients))
-    print("Подставляем значения U(x_i): " +
+    print("\n4. Подставляем исходные значения U(x_i): " +
           " + ".join(f"({c:.9g}) * ({y:.9g})" for c, y in zip(coefficients, ys)))
-    print(f"U^({order})({x:g}) ≈ {value:.12g}")
+    print(f"Ответ: U^({order})({x:g}) ≈ {value:.12g}")
+    if order == 1 and exact is not None:
+        print(f"Проверка по аналитической производной: U'({x:g}) = {exact(x):.12g}.")
 
     if plots:
         interpolant = None

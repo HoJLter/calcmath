@@ -15,11 +15,13 @@ def ordered_points(xs, ys):
     return xs, ys
 
 
-def newton_polynomial(xs, ys):
+def newton_polynomial(xs, ys, *, trace=None):
     xs, coefficients = ordered_points(xs, ys)
     for order in range(1, len(xs)):
         for i in reversed(range(order, len(xs))):
             coefficients[i] = finite((coefficients[i] - coefficients[i - 1]) / (xs[i] - xs[i - order]))
+        if trace is not None:
+            trace(order, coefficients[order:])
 
     def evaluate(x):
         value = coefficients[-1]
