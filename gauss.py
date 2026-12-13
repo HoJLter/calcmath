@@ -1,5 +1,5 @@
 def show(matrix, variables, pivot=None):
-    print("  " + "   ".join(variables) + "  |  b")
+    print("  " + "   ".join(variables) + "  |  f")
     for i, row in enumerate(matrix):
         coeffs = "   ".join(f"[{value}]" if (i, j) == pivot else str(value)
                              for j, value in enumerate(row[:-1]))
@@ -11,7 +11,7 @@ def gauss(matrix, mode):
     variables = [f"x{i + 1}" for i in range(n)]
     matrix = [row[:] for row in matrix]
 
-    print("\nИсходная матрица")
+    print("\nПрямой ход. Исходная расширенная матрица [A | f]")
     show(matrix, variables)
 
     for k in range(n):

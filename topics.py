@@ -6,7 +6,7 @@ from math import fsum
 
 from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import coefficient_system, differentiate
-from integration import RULES, integrate
+from integration import RULES, integrate, integrate_to_tolerance
 from linear import print_matrix
 from nonlinear import bisect, newton_root, newton_system, refine_root
 from numerical import expression, finite
@@ -163,12 +163,18 @@ def approximate(custom):
     print("\n2. Кусочно-линейная интерполяция")
     print(f"Берём отрезок [{left:g}; {right:g}].")
     print(f"Наклон = ({ys[i+1]:g} - ({ys[i]:g})) / ({right:g} - ({left:g})) = {lines[i][1]:.9g}.")
-    print(f"L(x) = {lines[i][0]:.9g} + ({lines[i][1]:.9g}) * (x - ({left:g})).")
-    print(f"L({x:g}) = {linear(x):.10g}")
+    k_i = lines[i][1]
+    b_i = ys[i] - k_i * left
+    print(f"S_i(x) = k_i * x + b_i; b_i = y_(i-1) - k_i * x_(i-1) = {b_i:.9g}.")
+    print(f"S_i({x:g}) = ({k_i:.9g}) * {x:g} + ({b_i:.9g}) = {linear(x):.10g}")
 
     print("\n3. Кубический сплайн")
     print("В узлах совпадают значения соседних кубиков, их первые и вторые производные.")
-    print("Находим c_i из системы уравнений для сплайна. На концах c_0 = c_n = 0.")
+    print("Для i = 1, ..., n-1 решаем систему из формулы (25):")
+    print("h_i*c_(i-1) + 2*(h_i+h_(i+1))*c_i + h_(i+1)*c_(i+1)")
+    print("    = 6*((y_(i+1)-y_i)/h_(i+1) - (y_i-y_(i-1))/h_i).")
+    print("Краевые условия: c_0 = c_n = 0.")
+    print("После решения: d_i = (c_i-c_(i-1))/h_i; b_i = (y_i-y_(i-1))/h_i + c_i*h_i/2 - d_i*h_i^2/6.")
     print("h_i = x_i - x_(i-1); c_i:", formatted([0, *(2 * piece[2] for piece in pieces)]))
     a, b, c_half, d_sixth = pieces[i]
     print(f"На [{left:g}; {right:g}] берём t = x - ({right:g}).")
@@ -189,18 +195,25 @@ def quadratures(custom):
     formula = input("f(x) = ") if custom else "exp(x)"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (0.0, 1.0)
-    n = int(input("Число частичных отрезков: ")) if custom else 4
-    if not 1 <= n <= 10000:
+    partition = input("Число частичных отрезков или eps=0.001: ").strip() if custom else "4"
+    eps = number(partition.split("=", 1)[1]) if partition.startswith("eps=") else None
+    n = int(partition) if eps is None else None
+    if n is not None and not 1 <= n <= 10000:
         raise ValueError("Введите от 1 до 10000 частичных отрезков.")
-
-    print(f"f(x) = {formula}, [{a:g}; {b:g}], n = {n}")
-    print(f"Шаг h = (b - a) / n = {(b-a)/n:.9g}. I_(h/2),i считаем на двух половинах частичного отрезка.")
+    print(f"f(x) = {formula}, [{a:g}; {b:g}]")
+    if eps is not None:
+        print(f"Выбираем h по условию (18): оценка на [x_(i-1); x_i] <= {eps:g} * h_i / (b - a).")
+    print("I_(h/2),i считаем на двух половинах частичного отрезка.")
     formulas = ("h * f(m)", "h * (f(a) + f(b)) / 2", "h * (f(a) + 4*f(m) + f(b)) / 6")
     for method, rule_formula in zip(RULES, formulas):
-        value, error, panels = integrate(f, a, b, n, method)
+        if eps is None:
+            value, error, panels = integrate(f, a, b, n, method)
+        else:
+            value, error, panels = integrate_to_tolerance(f, a, b, eps, method)
+        print(f"\n{method}: n = {len(panels)}, h = {(b - a) / len(panels):.9g}.")
         coarse = fsum(panel.coarse for panel in panels)
         _, order = RULES[method]
-        print(f"\n{method}. На частичном отрезке I_h,i = {rule_formula}, m = (a + b) / 2.")
+        print(f"На частичном отрезке I_h,i = {rule_formula}, m = (a + b) / 2.")
         first = panels[0]
         h = first.right - first.left
         center = first.left + h / 2
@@ -217,7 +230,11 @@ def quadratures(custom):
               f" = {first.error:.9g}.")
         print(f"I_h = {coarse:.11g}, I_(h/2) = {value:.11g}, сумма оценок = {error:.4g}")
         print("  Отрезок                   I_h,i        I_(h/2),i   Оценка")
-        for panel in panels:
+        for i, panel in enumerate(panels):
+            if 8 <= i < len(panels) - 1:
+                if i == 8:
+                    print(f"  ... ещё {len(panels) - 9} отрезков ...")
+                continue
             interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
             print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
 
@@ -263,7 +280,7 @@ def derivative(custom):
             for factor in range(k - order + 1, k + 1):
                 multiplier *= factor
             print(f"  Справа: {multiplier} * ({x:g} - ({xs[0]:g}))^{k-order} = {target:.9g}")
-        print(f"  {lhs} = {target:.9g}")
+        print(f"  {target:.9g} = {lhs}")
     print("\n3. Решаем полученную СЛАУ методом Гаусса.")
     print("Коэффициенты C_i:", formatted(coefficients))
     print("\n4. Подставляем исходные значения U(x_i): " +

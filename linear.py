@@ -50,7 +50,7 @@ def lower_triangular(a, b):
     for i in range(n):
         matrix.append(a[i][:] + [b[i]] + unit[i])
 
-    print("\nНачинаем с [A | b | I]")
+    print("\nЗаписываем A * x = f и A * X = E. Начальная таблица [A | f | E].")
     print_matrix(matrix, bars=(n, n + 1))
     for k in range(n):
         if matrix[k][k] == 0:
@@ -80,14 +80,14 @@ def lower_triangular(a, b):
             print(f"Строка {i + 1} = строка {i + 1} + ({factor}) * строка {k + 1}")
             for j in range(2 * n + 1):
                 matrix[i][j] += factor * matrix[k][j]
-        print("После умножения")
+        print(f"После умножения: A^({k + 1}) = L{k + 1} * A^({k}), f^({k + 1}) = L{k + 1} * f^({k})")
         print_matrix(matrix, bars=(n, n + 1))
 
-    print("\nРешаем СЛАУ. Берём преобразованный столбец b.")
+    print("\nРешаем СЛАУ. Берём преобразованный столбец f.")
     x = back(matrix, n)
     inverse = identity(n)
     for j in range(n):
-        print(f"\nСтолбец {j + 1} обратной матрицы. Берём столбец {j + 1} преобразованной I.")
+        print(f"\nСтолбец {j + 1} обратной матрицы. Берём столбец {j + 1} преобразованной E.")
         column = back(matrix, n + 1 + j)
         for i in range(n):
             inverse[i][j] = column[i]
@@ -105,6 +105,14 @@ def iterative(a, b, x, eps, steps, seidel, *, trace=None):
         if a[i][i] == 0:
             raise ValueError(f"В строке {i + 1} на диагонали ноль.")
 
+    if eps is None:
+        print(f"Вариант 2: выполняем n0 = {steps} итераций.")
+    else:
+        print(f"Вариант 1: max_i(abs(x_i^(n+1) - x_i^n)) <= {eps:g}.")
+    if seidel:
+        print("x_i^(n+1) = f_i/a_ii - sum_(j<i)((a_ij/a_ii)*x_j^(n+1)) - sum_(j>i)((a_ij/a_ii)*x_j^n)")
+    else:
+        print("x_i^(n+1) = f_i/a_ii - sum_(j!=i)((a_ij/a_ii)*x_j^n)")
     print("\nВыражаем каждую переменную из её уравнения")
     for i in range(n):
         numerator = str(b[i])
@@ -151,8 +159,12 @@ def iterative(a, b, x, eps, steps, seidel, *, trace=None):
             print(f"Изменение x{i + 1}: |{x[i]:.8g} - ({old[i]:.8g})| = {change:.8g}")
             biggest_change = max(biggest_change, change)
 
-        print(f"Самое большое изменение: {biggest_change:.8g}; допуск: {eps:.8g}")
-        if biggest_change <= eps:
+        print(f"max_i(abs(x_i^(n+1) - x_i^n)) = {biggest_change:.8g}")
+        if (eps is None and step == steps) or (eps is not None and biggest_change <= eps):
+            if eps is None:
+                print(f"Достигли n0 = {steps}. Изменение на последнем шаге: {biggest_change:.8g}.")
+            else:
+                print(f"{biggest_change:.8g} <= {eps:.8g}, останавливаемся.")
             print("Ответ:", ", ".join(f"{value:.8g}" for value in x))
             return x
 

@@ -49,3 +49,18 @@ def integrate(f, a, b, n, rule):
         panels.append(Panel(left, right, coarse, fine, error))
         left = right
     return fsum(panel.fine for panel in panels), fsum(panel.error for panel in panels), panels
+
+
+def integrate_to_tolerance(f, a, b, eps, rule, max_intervals=10000):
+    """Выбирает h по условию (18) из лекции, равномерно деля отрезок."""
+    if finite(eps) <= 0:
+        raise ValueError("Допуск для оценки Рунге должен быть положительным.")
+    n = 1
+    while n <= max_intervals:
+        result = integrate(f, a, b, n, rule)
+        if all(panel.error <= eps * ((panel.right - panel.left) / (b - a)) for panel in result[2]):
+            return result
+        if n == max_intervals:
+            break
+        n = min(2 * n, max_intervals)
+    raise ValueError("При заданном пределе разбиения условие (18) не выполнено.")

@@ -67,7 +67,7 @@ def run_method(mode, *, custom):
         answer, inverse = lower_triangular(a, b)
         print("\nПроверка A * x:")
         print_matrix([[sum(v * x for v, x in zip(row, answer)), rhs] for row, rhs in zip(a, b)],
-                     headers=["A * x", "b"], bars=(1,))
+                     headers=["A * x", "f"], bars=(1,))
         print("Проверка A * A^(-1):")
         print_matrix([[sum(v * c for v, c in zip(row, column)) for column in zip(*inverse)] for row in a])
     else:
@@ -81,16 +81,17 @@ def run_method(mode, *, custom):
             start = []
             for part in parts:
                 start.append(Fraction(part.replace(",", ".")))
-            eps = Fraction(input("Введи точность (например, 0.01): ").replace(",", "."))
-            steps = int(input("Максимум шагов: "))
-            if eps <= 0 or steps <= 0:
+            target = input("Точность [Enter — выполнить фиксированное число итераций]: ").strip()
+            eps = Fraction(target.replace(",", ".")) if target else None
+            steps = int(input("Максимум шагов: " if target else "Число итераций n0: "))
+            if steps <= 0 or (eps is not None and eps <= 0):
                 raise ValueError("Допуск и число шагов должны быть больше нуля.")
         print("\nМатрица A и правая часть")
         print_matrix(matrix, bars=(len(a),))
         answer = iterative(a, b, start, eps, steps, seidel=(mode == "5"))
         print("\nПроверка подстановкой:")
         print_matrix([[f"{sum(v * x for v, x in zip(row, answer)):.9g}", str(rhs)]
-                      for row, rhs in zip(a, b)], headers=["A * x", "b"], bars=(1,))
+                      for row, rhs in zip(a, b)], headers=["A * x", "f"], bars=(1,))
 
 
 def main():
