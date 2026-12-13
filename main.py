@@ -1,8 +1,6 @@
 from argparse import ArgumentParser
 from fractions import Fraction
 
-import visualization as visual
-
 from gauss import gauss
 from linear import iterative, lower_triangular, print_matrix
 from topics import TOPICS
@@ -36,10 +34,10 @@ LINEAR_METHODS = {
 METHODS = {**LINEAR_METHODS, **{mode: label for mode, (label, _) in TOPICS.items()}}
 
 
-def run_method(mode, *, custom, plots):
+def run_method(mode, *, custom):
     print(f"\n{mode}. {METHODS[mode]}")
     if mode in TOPICS:
-        TOPICS[mode][1](custom, plots=plots)
+        TOPICS[mode][1](custom)
         return
     if not custom:
         if mode in ("1", "2"):
@@ -89,33 +87,13 @@ def run_method(mode, *, custom, plots):
                 raise ValueError("Допуск и число шагов должны быть больше нуля.")
         print("\nМатрица A и правая часть")
         print_matrix(matrix, bars=(len(a),))
-        shown = []
-        count = 0
-
-        def trace(step, old, new):
-            nonlocal count
-            count = step
-            if len(shown) < visual.LIMIT:
-                shown.append((step, list(map(float, old)), list(map(float, new))))
-
-        seidel = mode == "5"
-        show = plots and len(a) == 2
-        answer = iterative(a, b, start, eps, steps, seidel, trace=trace if show else None)
+        answer = iterative(a, b, start, eps, steps, seidel=(mode == "5"))
         print("\nПроверка подстановкой:")
         print_matrix([[f"{sum(v * x for v, x in zip(row, answer)):.9g}", str(rhs)]
                       for row, rhs in zip(a, b)], headers=["A * x", "b"], bars=(1,))
-        if show:
-            visual.linear_iterations(a, b, list(map(float, start)), shown,
-                                     list(map(float, answer)), count, seidel)
 
 
-def main(plots=True):
-    if plots:
-        try:
-            import matplotlib
-        except ImportError:
-            print("Для графиков установи Matplotlib: python -m pip install -r requirements.txt")
-            plots = False
+def main():
     while True:
         print()
         for number, label in METHODS.items():
@@ -133,7 +111,7 @@ def main(plots=True):
             if edit not in ("", "1"):
                 print("Нажми Enter или введи 1.")
                 continue
-            run_method(mode, custom=(edit == "1"), plots=plots)
+            run_method(mode, custom=(edit == "1"))
         except (ValueError, ArithmeticError) as error:
             print("Ошибка:", error)
         except (EOFError, KeyboardInterrupt):
@@ -141,12 +119,11 @@ def main(plots=True):
 
 
 if __name__ == "__main__":
-    parser = ArgumentParser(description="Численные методы с пошаговыми графиками")
-    parser.add_argument("--no-plots", action="store_true", help="выполнять расчёты без графиков")
+    parser = ArgumentParser(description="Численные методы с пошаговым выводом")
     parser.add_argument("--demo", choices=METHODS, metavar="НОМЕР",
-                        help="показать решение готового примера (1–11) без меню и графиков")
+                        help="показать решение готового примера (1–11) без меню")
     args = parser.parse_args()
     if args.demo is None:
-        main(plots=not args.no_plots)
+        main()
     else:
-        run_method(args.demo, custom=False, plots=False)
+        run_method(args.demo, custom=False)

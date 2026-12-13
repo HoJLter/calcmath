@@ -1,10 +1,8 @@
-"""Консольный ввод, демонстрационные задачи и графики."""
+"""Консольный ввод и демонстрационные задачи."""
 
 from bisect import bisect_right
 from functools import partial
 from math import fsum
-
-import visualization as visual
 
 from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import coefficient_system, differentiate
@@ -37,7 +35,7 @@ def points(custom, default_x, default_y):
     return default_x, default_y
 
 
-def system(custom, plots=True):
+def system(custom):
     if custom:
         n = int(input("Число уравнений: "))
         if n < 1:
@@ -59,11 +57,7 @@ def system(custom, plots=True):
     print(f"Остановка: max(abs(x_i^(n+1) - x_i^n)) <= {eps:g}. Предел шагов: {steps}.")
     print("Решаем sum_j((df_i/dx_j)(x^n) * Delta_x_j) = -f_i(x^n). Затем x^(n+1) = x^n + Delta_x.")
 
-    shown = []
-
     def trace(step, x, matrix, values, delta, updated):
-        if plots and len(shown) < visual.LIMIT:
-            shown.append((step, x, matrix, updated))
         print(f"\nШаг {step}. x = ({formatted(x)})")
         print(f"f_i(x^n) = ({formatted(values)})")
         print("СЛАУ для Delta_x: частные производные слева, -f_i(x^n) справа.")
@@ -79,11 +73,8 @@ def system(custom, plots=True):
     print(f"Итераций: {len(history)}. Макс. изменение координат: {history[-1] if history else 0:.3g}")
     print("Проверка подстановкой: f_i(x) = (" + formatted(f(*answer) for f in functions) + ")")
 
-    if plots:
-        visual.system_newton(functions, start, shown, answer, len(history))
 
-
-def scalar(custom, plots=True, default_mode=""):
+def scalar(custom, default_mode=""):
     formula = input("f(x) = ") if custom else "x^3-x-2"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (1.0, 2.0)
@@ -94,20 +85,15 @@ def scalar(custom, plots=True, default_mode=""):
     print("Вычисляем середину c. Если f(c) = 0, корень найден. Иначе оставляем половину со сменой знака.")
     print(f"Делим отрезок пополам до abs(c_next - c) <= {bisect_eps:g} или точного нуля в узле.")
 
-    divisions = []
-
     def trace(step, left, right, mid, f_left, f_mid):
         if f_mid == 0:
             side = "найден точный корень"
         else:
             side = "берём правую половину" if (f_left < 0) == (f_mid < 0) else "берём левую половину"
-        divisions.append((step, left, right, mid, f_left, f_mid))
         print(f"{step:2}. [{left:.9g}; {right:.9g}]  c = {mid:.9g}  f(c) = {f_mid:.9g}  -> {side}")
 
     lo, hi = bisect(f, a, b, bisect_eps, steps, trace=trace)
     print(f"После половинного деления: [{lo:.12g}; {hi:.12g}]")
-    if plots:
-        visual.bisection(f, a, b, divisions, (lo, hi))
     mode = input("Уточнение [Enter — вариант по умолчанию, 1 — простая итерация, 2 — Ньютон]: ").strip() if custom else ""
     mode = mode or default_mode
     start = lo / 2 + hi / 2
@@ -142,11 +128,8 @@ def scalar(custom, plots=True, default_mode=""):
     change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
 
-    if plots:
-        visual.refinement(f, history, derivative=derivative, update=update)
 
-
-def approximate(custom, plots=True):
+def approximate(custom):
     xs, ys = points(custom, [0, 0.7, 1.5, 2.6, 4], [0, 0.8, 1, 0.4, -0.7])
     x = number(input("Точка вычисления x: ")) if custom else 1.2
     if not xs[0] <= x <= xs[-1]:
@@ -201,11 +184,8 @@ def approximate(custom, plots=True):
     print("Коэффициенты a_j:", formatted(coefficients))
     print(f"phi({x:g}) = {fit(x):.10g}; сумма квадратов S = {fsum((fit(node) - y)**2 for node, y in zip(xs, ys)):.8g}.")
 
-    if plots:
-        visual.interpolation(xs, ys, x, i, models, divided, pieces)
 
-
-def quadratures(custom, plots=True):
+def quadratures(custom):
     formula = input("f(x) = ") if custom else "exp(x)"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (0.0, 1.0)
@@ -240,15 +220,13 @@ def quadratures(custom, plots=True):
         for panel in panels:
             interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
             print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
-        if plots:
-            visual.quadrature(f, method, panels)
 
 
 def formatted(values):
     return ", ".join(f"{value:.9g}" for value in values)
 
 
-def derivative(custom, plots=True):
+def derivative(custom):
     function = exact = None
     if custom:
         formula = input("f(x) [Enter — табличные значения]: ").strip()
@@ -293,12 +271,6 @@ def derivative(custom, plots=True):
     print(f"Ответ: U^({order})({x:g}) ≈ {value:.12g}")
     if order == 1 and exact is not None:
         print(f"Проверка по аналитической производной: U'({x:g}) = {exact(x):.12g}.")
-
-    if plots:
-        interpolant = None
-        if function is None:
-            interpolant, _ = newton_polynomial(xs, ys)
-        visual.differentiation(xs, ys, x, order, coefficients, value, interpolant, function=function, exact=exact)
 
 
 TOPICS = {
