@@ -2,7 +2,7 @@
 
 from bisect import bisect_right
 from functools import partial
-from math import fsum
+from math import fsum, perm
 
 from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import coefficient_system, differentiate
@@ -266,21 +266,40 @@ def derivative(custom):
     print("U(x_i):", formatted(ys))
     print(f"Ищем U^({order})(x*) при x* = {x:g}.")
     print(f"\n1. Записываем формулу: U^({order})(x*) ≈ C0 * U(x0) + ... + C{len(xs)-1} * U(x{len(xs)-1}).")
-    print("\n2. Находим C_i. По очереди подставляем U(x) = 1, x - x0, (x - x0)^2, ...")
-    print("Слева записываем производную выбранной функции в x*. Справа — сумму её значений в узлах с коэффициентами C_i.")
-    for k, (row, target) in enumerate(zip(matrix, rhs)):
-        function_name = "1" if k == 0 else f"(x - x0)^{k}"
-        rhs_formula = " + ".join(f"({v:.9g}) * C{i}" for i, v in enumerate(row))
-        print(f"U(x) = {function_name}:")
+    print("\n2. Производные пробных функций")
+    print(f"В последнем столбце подставляем x* = {x:g}. Первый узел x0 = {xs[0]:g}.")
+
+    def power(k):
+        if k == 0:
+            return "1"
+        if k == 1:
+            return "x - x0"
+        return f"(x - x0)^{k}"
+
+    derivative_rows = []
+    for k, target in enumerate(rhs):
         if k < order:
-            print(f"  Производная порядка {order} равна 0.")
+            derivative_formula = "0"
         else:
-            multiplier = 1
-            for factor in range(k - order + 1, k + 1):
-                multiplier *= factor
-            print(f"  Слева: {multiplier} * ({x:g} - ({xs[0]:g}))^{k-order} = {target:.9g}")
-        print(f"  {target:.9g} = {rhs_formula}")
-    print("\n3. Записываем систему в виде расширенной матрицы [A | b].")
+            multiplier = perm(k, order)
+            exponent = k - order
+            if exponent == 0:
+                derivative_formula = str(multiplier)
+            else:
+                factor = "(x - x0)" if exponent == 1 else power(exponent)
+                derivative_formula = f"{multiplier} * {factor}"
+        derivative_rows.append([power(k), derivative_formula, f"{target:.9g}"])
+    print_matrix(derivative_rows, headers=["U(x)", f"U^({order})(x)", f"U^({order})(x*)"], bars=(1, 2))
+
+    print("\n3. Собираем расширенную матрицу [A | b]")
+    print("Под C_i ставим значение пробной функции в узле x_i, в b — её производную в x*.")
+    k = min(order + 1, len(xs) - 1)
+    example = derivative_rows[k]
+    substituted = example[1].replace("x - x0", f"{x:g} - ({xs[0]:g})")
+    target = example[2]
+    if k > order:
+        target = f"{substituted} = {target}"
+    print(f"Например, для U(x) = {example[0]}: строка A = [{formatted(matrix[k])}], b = {target}.")
     headers = [f"C{i}" for i in range(len(xs))] + ["b"]
     rows = [[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)]
     print_matrix(rows, headers=headers, bars=(len(xs),))
