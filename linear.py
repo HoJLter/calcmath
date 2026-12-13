@@ -1,9 +1,9 @@
-def print_matrix(matrix, headers=None, bars=()):
+def print_matrix(matrix, headers=None, bars=(), *, pivot=None):
     rows = []
     if headers is not None:
         rows.append(headers)
-    for row in matrix:
-        rows.append([str(value) for value in row])
+    for i, row in enumerate(matrix):
+        rows.append([f"[{value}]" if (i, j) == pivot else str(value) for j, value in enumerate(row)])
 
     widths = []
     for j in range(len(rows[0])):
@@ -60,10 +60,11 @@ def lower_triangular(a, b):
             matrix[k], matrix[replacement] = matrix[replacement], matrix[k]
             print(f"Нулевой опорный элемент. Меняем строки {k + 1} и {replacement + 1}.")
         pivot = matrix[k][k]
+        print(f"\nШаг {k + 1}. Опорный элемент в квадратных скобках.")
+        print_matrix(matrix, bars=(n, n + 1), pivot=(k, k))
         if k == n - 1:
             break
 
-        print(f"\nШаг {k + 1}. На диагонали {pivot}")
         lower = identity(n)
         for i in range(k + 1, n):
             lower[i][k] = -matrix[i][k] / pivot
@@ -97,7 +98,7 @@ def lower_triangular(a, b):
     return x, inverse
 
 
-def iterative(a, b, x, eps, steps, seidel):
+def iterative(a, b, x, eps, steps, seidel, *, trace=None):
     n = len(a)
     x = x[:]
     for i in range(n):
@@ -140,6 +141,9 @@ def iterative(a, b, x, eps, steps, seidel):
             if terms:
                 print("Подставляем: " + " + ".join(terms))
             print(f"x{i + 1} = ({b[i]:g} - ({total:.8g})) / ({a[i][i]:g}) = {x[i]:.8g}")
+
+        if trace is not None:
+            trace(step, old, x[:])
 
         biggest_change = 0
         for i in range(n):

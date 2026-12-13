@@ -13,11 +13,20 @@ def differentiate(xs, ys, x, order):
     if not min(xs) <= finite(x) <= max(xs):
         raise ValueError("Точка дифференцирования должна лежать в пределах узлов.")
 
-    offsets = [finite(node - x) for node in xs]
-    scale = max(map(abs, offsets))
-    normalized = [offset / scale for offset in offsets]
-    matrix = [[t ** k for t in normalized] for k in range(len(xs))]
-    rhs = [0.0] * len(xs)
-    rhs[order] = factorial(order)
+    matrix, rhs, scale = weight_system(xs, x, order)
     weights = [finite(weight / scale ** order) for weight in solve(matrix, rhs)]
     return finite(fsum(weight * finite(y) for weight, y in zip(weights, ys))), weights
+
+
+def weight_system(xs, x, order):
+    """Условия точности на степенях относительно первого узла."""
+    origin = xs[0]
+    offsets = [finite(node - origin) for node in xs]
+    scale = max(map(abs, offsets))
+    nodes = [value / scale for value in offsets]
+    target = (x - origin) / scale
+    matrix = [[t ** k for t in nodes] for k in range(len(xs))]
+    rhs = [0.0] * order
+    rhs.extend(factorial(k) / factorial(k-order) * target ** (k-order)
+               for k in range(order, len(xs)))
+    return matrix, rhs, scale

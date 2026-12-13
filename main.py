@@ -1,4 +1,7 @@
+from argparse import ArgumentParser
 from fractions import Fraction
+
+import visualization as visual
 
 from gauss import gauss
 from linear import iterative, lower_triangular, print_matrix
@@ -23,7 +26,13 @@ def read_matrix():
     return matrix
 
 
-def main():
+def main(plots=True):
+    if plots:
+        try:
+            import matplotlib
+        except ImportError:
+            print("Для графиков установи Matplotlib: python -m pip install -r requirements.txt")
+            plots = False
     while True:
         print("\n1. Гаусс по строке")
         print("2. Гаусс по столбцу")
@@ -38,7 +47,7 @@ def main():
             if mode == "0":
                 return
             if mode not in ("1", "2", "3", "4", "5") and mode not in TOPICS:
-                print("Введи номер от 0 до 10.")
+                print("Введи номер от 0 до 11.")
                 continue
 
             edit = input("Enter — готовый пример, 1 — свой ввод: ").strip()
@@ -46,7 +55,7 @@ def main():
                 print("Нажми Enter или введи 1.")
                 continue
             if mode in TOPICS:
-                TOPICS[mode][1](edit == "1")
+                TOPICS[mode][1](edit == "1", plots=plots)
                 continue
             if edit == "":
                 if mode in ("1", "2"):
@@ -86,7 +95,21 @@ def main():
                         raise ValueError("Допуск и число шагов должны быть больше нуля.")
                 print("\nМатрица A и правая часть")
                 print_matrix(matrix, bars=(len(a),))
-                iterative(a, b, start, eps, steps, seidel=(mode == "5"))
+                shown = []
+                count = 0
+
+                def trace(step, old, new):
+                    nonlocal count
+                    count = step
+                    if len(shown) < visual.LIMIT:
+                        shown.append((step, list(map(float, old)), list(map(float, new))))
+
+                seidel = mode == "5"
+                show = plots and len(a) == 2
+                answer = iterative(a, b, start, eps, steps, seidel, trace=trace if show else None)
+                if show:
+                    visual.linear_iterations(a, b, list(map(float, start)), shown,
+                                             list(map(float, answer)), count, seidel)
         except (ValueError, ArithmeticError) as error:
             print("Ошибка:", error)
         except (EOFError, KeyboardInterrupt):
@@ -94,4 +117,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = ArgumentParser(description="Численные методы с пошаговыми графиками")
+    parser.add_argument("--no-plots", action="store_true", help="выполнять расчёты без графиков")
+    main(plots=not parser.parse_args().no_plots)

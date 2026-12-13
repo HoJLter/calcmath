@@ -21,11 +21,12 @@ def bisect(f, a, b, eps=1e-3, steps=200, *, trace=None):
         return b, b
     if (fa < 0) == (fb < 0):
         raise ValueError("На концах отрезка нужны значения разных знаков.")
+    previous_mid = None
     for step in range(1, steps + 1):
-        if b - a <= eps:
-            return a, b
         mid = a / 2 + b / 2
         if mid == a or mid == b:
+            if b - a <= eps:
+                return a, b
             raise ValueError("Достигнут предел точности представления чисел.")
         fm = finite(f(mid))
         if trace is not None:
@@ -36,9 +37,10 @@ def bisect(f, a, b, eps=1e-3, steps=200, *, trace=None):
             a, fa = mid, fm
         else:
             b = mid
-    if b - a <= eps:
-        return a, b
-    raise ValueError("За указанное число делений нужная ширина не достигнута.")
+        if previous_mid is not None and abs(mid - previous_mid) <= eps:
+            return a, b
+        previous_mid = mid
+    raise ValueError("За указанное число делений нужная точность не достигнута.")
 
 
 def refine_root(f, update, start, eps=1e-10, steps=100):

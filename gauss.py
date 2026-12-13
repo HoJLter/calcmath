@@ -1,7 +1,8 @@
-def show(matrix, variables):
+def show(matrix, variables, pivot=None):
     print("  " + "   ".join(variables) + "  |  b")
-    for row in matrix:
-        coeffs = "   ".join(str(value) for value in row[:-1])
+    for i, row in enumerate(matrix):
+        coeffs = "   ".join(f"[{value}]" if (i, j) == pivot else str(value)
+                             for j, value in enumerate(row[:-1]))
         print(f"  {coeffs}  |  {row[-1]}")
 
 
@@ -33,6 +34,7 @@ def gauss(matrix, mode):
 
         print(f"\nШаг {k + 1}. Ищем в {where}: {', '.join(map(str, candidates))}")
         print(f"Главный элемент: {main_element}")
+        show(matrix, variables, (k, best) if mode == "1" else (best, k))
         if main_element == 0:
             raise ValueError("Главный элемент равен нулю. Здесь делить нельзя.")
 
@@ -60,8 +62,6 @@ def gauss(matrix, mode):
                 matrix[i][j] -= factor * matrix[k][j]
             print(f"В столбце {k + 1} получилось {value} - ({factor}) * ({main_element}) = {matrix[i][k]}")
 
-        if k + 1 < n:
-            print("После вычитания")
             show(matrix, variables)
 
     print("\nОбратный ход.")

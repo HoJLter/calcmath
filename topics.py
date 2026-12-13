@@ -1,10 +1,13 @@
 """Консольный ввод, демонстрационные задачи и графики."""
 
 from bisect import bisect_right
-from math import factorial, fsum, sqrt
+from functools import partial
+from math import fsum, sqrt
+
+import visualization as visual
 
 from approximation import cubic_spline, least_squares, linear_interpolation, newton_polynomial, ordered_points
-from differentiation import differentiate
+from differentiation import differentiate, weight_system
 from integration import RULES, integrate
 from linear import print_matrix
 from nonlinear import bisect, newton_root, newton_system, refine_root
@@ -28,36 +31,13 @@ def settings(custom):
     return 1e-10, 100
 
 
-def grid(a, b, count=301):
-    return [a + (b - a) * (i / (count - 1)) for i in range(count - 1)] + [b]
-
-
 def points(custom, default_x, default_y):
     if custom:
         return ordered_points(vector(input("Узлы x через пробел: ")), vector(input("Значения y через пробел: ")))
     return default_x, default_y
 
 
-def show_plot(title, xlabel, ylabel, draw):
-    try:
-        from matplotlib import pyplot as plt
-    except ImportError:
-        print("Для графиков установите Matplotlib: python -m pip install -r requirements.txt")
-        return
-
-    figure, ax = plt.subplots(figsize=(8, 4.6), layout="constrained")
-    try:
-        draw(ax)
-        ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
-        ax.grid(alpha=0.2)
-        if ax.get_legend_handles_labels()[0]:
-            ax.legend()
-        plt.show(block=True)
-    finally:
-        plt.close(figure)
-
-
-def system(custom):
+def system(custom, plots=True):
     if custom:
         n = int(input("Число уравнений: "))
         if n < 1:
@@ -78,13 +58,11 @@ def system(custom):
     print(f"Остановка: max(abs(dx_i)) <= {eps:g}. Предел шагов: {steps}.")
     print("На каждом шаге решаем J(x) * dx = -F(x), затем x_next = x + dx.")
 
-    iterates = [start]
-    first_matrix = []
+    shown = []
 
     def trace(step, x, matrix, values, delta, updated):
-        iterates.append(updated)
-        if step == 1:
-            first_matrix.extend(matrix)
+        if plots and len(shown) < visual.LIMIT:
+            shown.append((step, x, matrix, updated))
         print(f"\nШаг {step}. x = ({formatted(x)})")
         print("Система [J(x) | -F(x)]:")
         rows = [[f"{value:.9g}" for value in (*row, -rhs)] for row, rhs in zip(matrix, values)]
@@ -98,93 +76,63 @@ def system(custom):
     print("Решение:", ", ".join(f"{name} = {value:.12g}" for name, value in zip(variables, answer)))
     print(f"Итераций: {len(history)}. Макс. изменение координат: {history[-1] if history else 0:.3g}")
 
-    def draw_coordinates(ax):
-        for name, values in zip(variables, zip(*iterates)):
-            ax.plot(range(len(iterates)), values, "o-", label=name)
-
-    def draw_linearization(ax):
-        initial, next_point = iterates[:2]
-        for row, (a, b) in enumerate(first_matrix, 1):
-            # Линейное уравнение проходит через вычисленное x_next.
-            style = {"color": f"C{row}", "linestyle": "--", "label": f"Линеаризация F{row} = 0"}
-            if b == 0:
-                ax.axvline(next_point[0], **style)
-            else:
-                ax.axline(next_point, slope=-a / b, **style)
-        ax.plot(*zip(*iterates), "o:", color="0.45", label="Все приближения")
-        ax.annotate("", xy=next_point, xytext=initial,
-                    arrowprops={"arrowstyle": "->", "color": "C0", "lw": 2})
-        for label, point in (("x0", initial), ("x1", next_point)):
-            ax.annotate(label, point, xytext=(6, 8), textcoords="offset points")
-
-    if len(start) == 2 and first_matrix:
-        show_plot("Первый шаг Ньютона для системы", "x1", "x2", draw_linearization)
-    else:
-        show_plot("Приближения Ньютона", "Шаг", "Значение координаты", draw_coordinates)
+    if plots:
+        visual.system_newton(functions, start, shown, answer, len(history))
 
 
-def scalar(custom):
+def scalar(custom, plots=True, default_mode=""):
     formula = input("f(x) = ") if custom else "x^3-x-2"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (1.0, 2.0)
     eps, steps = settings(custom)
-    width = number(input("Ширина после деления [0.001]: ") or "0.001") if custom else 0.001
+    bisect_eps = number(input("Допуск половинного деления [0.001]: ") or "0.001") if custom else 0.001
     print(f"f(x) = {formula}, f(a) = {f(a):.9g}, f(b) = {f(b):.9g}")
-    print(f"Делим отрезок пополам до b - a <= {width:g} или точного нуля в узле.")
+    print(f"Делим отрезок пополам до abs(c_next - c) <= {bisect_eps:g} или точного нуля в узле.")
 
-    first_bisection = []
+    divisions = []
 
     def trace(step, left, right, mid, f_left, f_mid):
         if f_mid == 0:
             side = "найден точный корень"
         else:
             side = "берём правую половину" if (f_left < 0) == (f_mid < 0) else "берём левую половину"
-        if f_mid == 0:
-            kept = (mid, mid)
-        elif (f_left < 0) == (f_mid < 0):
-            kept = (mid, right)
-        else:
-            kept = (left, mid)
-        if step == 1:
-            first_bisection.extend((mid, kept))
+        divisions.append((step, left, right, mid, f_left, f_mid))
         print(f"{step}: [{left:.9g}; {right:.9g}], m = (a + b) / 2 = {mid:.9g}, f(m) = {f_mid:.9g}, {side}")
 
-    lo, hi = bisect(f, a, b, width, steps, trace=trace)
+    lo, hi = bisect(f, a, b, bisect_eps, steps, trace=trace)
     print(f"После половинного деления: [{lo:.12g}; {hi:.12g}]")
-    mode = input("Уточнение: Enter — Ньютон, 1 — простая итерация: ").strip() if custom else ""
+    if plots:
+        visual.bisection(f, a, b, divisions, (lo, hi))
+    mode = input("Уточнение [Enter — вариант по умолчанию, 1 — простая итерация, 2 — Ньютон]: ").strip() if custom else ""
+    mode = mode or default_mode
     start = lo / 2 + hi / 2
-    print(f"Старт уточнения: x0 = {start:.12g}. Остановка: abs(x_next - x) <= {eps:g}.")
-    if mode == "":
+    derivative = update = None
+    if mode in ("", "2"):
         print("Ньютон: x_next = x - f(x) / f'(x).")
         derivative = expression(input("f′(x) = ") if custom else "3*x^2-1")
+        second_formula = input("f''(x) для выбора конца по лекции [Enter — середина]: ").strip() if custom else "6*x"
+        if second_formula and lo != hi:
+            second = expression(second_formula)
+            start = next((end for end in (lo, hi) if f(end) * second(end) > 0), start)
         root, history = newton_root(f, derivative, start, eps, steps)
     elif mode == "1":
-        update = expression(input("phi(x) для x_next = phi(x): "))
+        update = expression(input("phi(x) для x_next = phi(x): ") if custom else "(x+2)^(1/3)")
         print("Простая итерация: x_next = phi(x).")
         root, history = refine_root(f, update, start, eps, steps)
     else:
-        raise ValueError("Нажмите Enter или введите 1.")
+        raise ValueError("Нажмите Enter или введите 1 или 2.")
+    print(f"Старт уточнения: x0 = {start:.12g}. Остановка: abs(x_next - x) <= {eps:g}.")
     for step, (old, new) in enumerate(zip(history, history[1:]), 1):
         print(f"{step}: x = {old:.12g}, x_next = {new:.12g}, abs(x_next - x) = {abs(new - old):.9g}")
     print(f"Корень: {root:.12g}. Проверка подстановкой: f(x) = {f(root):.9g}.")
     change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
 
-    def draw(ax):
-        xs = grid(a, b)
-        ax.plot(xs, [f(x) for x in xs], label="f(x)")
-        ax.axhline(0, color="0.5", linewidth=1)
-        if first_bisection:
-            mid, (keep_a, keep_b) = first_bisection
-            if keep_a != keep_b:
-                ax.axvspan(keep_a, keep_b, color="C2", alpha=0.18, label="Оставляем эту половину")
-            ax.scatter([mid], [f(mid)], color="C1", zorder=3, label="Середина отрезка")
-        ax.scatter([root], [f(root)], marker="x", color="C3", zorder=4, label=f"Итог: x = {root:.6g}")
-
-    show_plot("Отделение корня", "x", "f(x)", draw)
+    if plots:
+        visual.refinement(f, history, derivative=derivative, update=update)
 
 
-def approximate(custom):
+def approximate(custom, plots=True):
     xs, ys = points(custom, [0, 0.7, 1.5, 2.6, 4], [0, 0.8, 1, 0.4, -0.7])
     x = number(input("Точка вычисления x: ")) if custom else 1.2
     if not xs[0] <= x <= xs[-1]:
@@ -212,18 +160,11 @@ def approximate(custom):
     for name, model in models.items():
         print(f"{name:10s} при x = {x:g}: {model(x):.10g}")
 
-    def draw(ax):
-        samples = grid(xs[0], xs[-1])
-        for name, model in models.items():
-            ax.plot(samples, [model(t) for t in samples], label=name,
-                    linestyle="--" if name == "МНК" else "-")
-        ax.scatter(xs, ys, color="black", label="Табличные узлы", zorder=3)
-        ax.axvline(x, color="0.5", linestyle=":", label=f"x = {x:g}")
-
-    show_plot("Интерполяция и приближение", "x", "y", draw)
+    if plots:
+        visual.interpolation(xs, ys, x, i, models, divided, pieces)
 
 
-def quadratures(custom):
+def quadratures(custom, plots=True):
     formula = input("f(x) = ") if custom else "exp(x)"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (0.0, 1.0)
@@ -245,67 +186,50 @@ def quadratures(custom):
         for panel in panels:
             interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
             print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
-        if method == "Трапеции":
-            trapezoids = panels
-
-    def draw(ax):
-        nodes = [panel.left for panel in trapezoids] + [trapezoids[-1].right]
-        heights = [f(x) for x in nodes]
-        samples = grid(a, b)
-        ax.plot(samples, [f(x) for x in samples], color="black", label="f(x)")
-        ax.fill_between(nodes, 0, heights, color="C0", alpha=0.25, label="Площади трапеций")
-        ax.plot(nodes, heights, "--", color="C0")
-        ax.vlines(nodes, 0, heights, color="C0", alpha=0.6, linewidth=0.8)
-        ax.axhline(0, color="0.5", linewidth=0.8)
-
-    show_plot("Интеграл как сумма площадей трапеций", "x", "y", draw)
+        if plots:
+            visual.quadrature(f, method, panels)
 
 
 def formatted(values):
     return ", ".join(f"{value:.9g}" for value in values)
 
 
-def derivative(custom):
-    xs, ys = points(custom, [-1, 0, 0.6, 1.5], [-1, 0, 0.216, 3.375])
+def derivative(custom, plots=True):
+    function = exact = None
+    if custom:
+        formula = input("f(x) [Enter — табличные значения]: ").strip()
+        if formula:
+            function = expression(formula)
+            xs = sorted(vector(input("Узлы x через пробел: ")))
+            ys = [function(node) for node in xs]
+            slope = input("f'(x) для сравнения [Enter — пропустить]: ").strip()
+            exact = expression(slope) if slope else None
+        else:
+            xs, ys = points(True, [], [])
+    else:
+        xs = [-1, 0, 0.6, 1.5]
+        function, exact = expression("x^3"), expression("3*x^2")
+        ys = [function(node) for node in xs]
     x = number(input("Точка дифференцирования: ")) if custom else 0.6
     order = int(input("Порядок производной: ")) if custom else 1
     value, weights = differentiate(xs, ys, x, order)
     print("Таблица:", list(zip(xs, ys)))
-    scale = max(abs(node - x) for node in xs)
-    nodes = [(node - x) / scale for node in xs]
+    matrix, rhs, scale = weight_system(xs, x, order)
     print(f"Ищем производную порядка {order} в x = {x:g}.")
-    print(f"Нормируем узлы: t_i = (x_i - x) / s, s = {scale:.9g}.")
-    print(f"Требуем точности на степенях k от 0 до {len(xs) - 1}.")
-    print(f"sum(v_i*t_i^k) равна {order}! = {factorial(order)} при k = {order}, иначе 0.")
+    print(f"Берём степени от первого узла: t_i = (x_i - x0) / s, s = {scale:.9g}.")
+    print("Справа производные степеней в точке t = (x - x0) / s.")
     print("Система для нормированных весов v_i [коэффициенты | правая часть]:")
-    rows = [[f"{node**k:.9g}" for node in nodes] + [str(factorial(order) if k == order else 0)]
-            for k in range(len(xs))]
+    rows = [[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)]
     print_matrix(rows, bars=(len(xs),))
     print(f"Весовые коэффициенты w_i = v_i / s^{order}:", formatted(weights))
     print("Подстановка: " + " + ".join(f"({w:.9g}) * ({y:.9g})" for w, y in zip(weights, ys)))
     print(f"Производная порядка {order} при x = {x:g}: {value:.12g}")
 
-    def draw_terms(ax):
-        terms = [w * y for w, y in zip(weights, ys)]
-        indices = range(len(xs))
-        ax.bar(indices, terms, color=["C0" if term >= 0 else "C1" for term in terms])
-        ax.set_xticks(list(indices), [f"{node:.5g}" for node in xs], rotation=30)
-        ax.axhline(0, color="0.5", linewidth=0.8)
-
-    if order == 1:
-        interpolant, _ = newton_polynomial(xs, ys)
-        y = interpolant(x)
-
-        def draw(ax):
-            samples = grid(xs[0], xs[-1])
-            ax.plot(samples, [interpolant(t) for t in samples], label="Интерполянт Ньютона")
-            ax.plot(samples, [y + value * (t - x) for t in samples], "--", label="Касательная")
-            ax.scatter(xs, ys, color="black", label="Узлы", zorder=3)
-            ax.scatter([x], [y], color="tab:red", zorder=4)
-
-        show_plot(f"Наклон касательной = {value:.6g}", "x", "y", draw)
-    else:
-        show_plot(f"Сумма вкладов = {value:.6g}", "Узел x_i", "Вклад w_i * y_i", draw_terms)
+    if plots:
+        interpolant = None
+        if function is None:
+            interpolant, _ = newton_polynomial(xs, ys)
+        visual.differentiation(xs, ys, x, order, weights, value, interpolant, function=function, exact=exact)
 
 
 TOPICS = {
@@ -314,4 +238,5 @@ TOPICS = {
     "8": ("Интерполяция и метод наименьших квадратов", approximate),
     "9": ("Интегрирование и оценки Рунге", quadratures),
     "10": ("Дифференцирование методом неопределённых коэффициентов", derivative),
+    "11": ("Половинное деление и простая итерация", partial(scalar, default_mode="1")),
 }
