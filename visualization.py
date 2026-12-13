@@ -153,7 +153,7 @@ def system_newton(functions, start, steps, answer, count):
         with frame(f"Ньютон для системы. Шаг {number} — пересекаем прямые") as ax:
             levels(ax, [old, new, answer])
             for i, (a, b) in enumerate(jacobian, 1):
-                style = {"color": f"C{i-1}", "linestyle": "--", "label": f"Линеаризация f{i}"}
+                style = {"color": f"C{i-1}", "linestyle": "--", "label": f"Прямая по частным производным f{i}"}
                 if b == 0:
                     ax.axvline(new[0], **style)
                 else:
@@ -326,7 +326,7 @@ def quadrature(f, rule, panels):
         ax.bar(range(1, len(panels)+1), [panel.error for panel in panels], color=BLUE)
 
 
-def differentiation(xs, ys, x, order, weights, value, model, *, function=None, exact=None):
+def differentiation(xs, ys, x, order, coefficients, value, model, *, function=None, exact=None):
     left, right = xs[0], xs[-1]
 
     def nodes(ax):
@@ -341,14 +341,14 @@ def differentiation(xs, ys, x, order, weights, value, model, *, function=None, e
             ax.text(a/2 + b/2, 0.03, f"{b-a:.4g}", transform=ax.get_xaxis_transform(), ha="center")
         ax.set_xlabel("x  (подписаны расстояния между узлами)")
 
-    with frame("Дифференцирование. Шаг 2 — веса при значениях функции") as ax:
+    with frame("Дифференцирование. Шаг 2 — коэффициенты при U(x_i)") as ax:
         nodes(ax)
-        for i, (t, y, weight) in enumerate(zip(xs, ys, weights)):
-            ax.annotate(f"w{i} = {weight:.5g}", (t, y), xytext=(0, 10 + (i % 2)*12),
+        for i, (t, y, weight) in enumerate(zip(xs, ys, coefficients)):
+            ax.annotate(f"C{i} = {weight:.5g}", (t, y), xytext=(0, 10 + (i % 2)*12),
                         textcoords="offset points", ha="center")
 
     with frame(f"Дифференцирование. Итог порядка {order}: {value:.8g}",
-               "x" if order == 1 else "Номер узла", "y" if order == 1 else "Вклад w_i * y_i") as ax:
+               "x" if order == 1 else "Номер узла", "y" if order == 1 else "C_i * U(x_i)") as ax:
         if order == 1:
             nodes(ax)
             y = (function or model)(x)
@@ -357,4 +357,4 @@ def differentiation(xs, ys, x, order, weights, value, model, *, function=None, e
                 ax.axline((x, y), slope=exact(x), color=RED, linestyle=":", label="Точная касательная")
             mark(ax, x, y, "Точка дифференцирования", GREEN)
         else:
-            ax.bar(range(len(xs)), [w*y for w, y in zip(weights, ys)], color=BLUE)
+            ax.bar(range(len(xs)), [w*y for w, y in zip(coefficients, ys)], color=BLUE)

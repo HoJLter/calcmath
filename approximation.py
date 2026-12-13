@@ -74,24 +74,27 @@ def cubic_spline(xs, ys):
     return piecewise(xs, coefficients, 1), coefficients
 
 
-def least_squares(xs, ys, degree):
-    """Нормальные уравнения для базиса 1, t, …, t^degree с нормировкой узлов."""
+def least_squares_basis(xs, ys, functions):
+    """Минимизирует сумму квадратов для a0*phi0(x) + ... + am*phim(x)."""
     xs, ys = ordered_points(xs, ys)
-    if not isinstance(degree, int) or not 0 <= degree < len(xs):
-        raise ValueError("Степень должна быть от 0 до числа узлов минус один.")
-    center = xs[0] / 2 + xs[-1] / 2
-    scale = max(abs(x - center) for x in xs)
-    ts = [(x - center) / scale for x in xs]
-    moments = [fsum(t ** k for t in ts) for k in range(2 * degree + 1)]
-    matrix = [moments[i:i + degree + 1] for i in range(degree + 1)]
-    rhs = [fsum(y * t ** i for t, y in zip(ts, ys)) for i in range(degree + 1)]
+    if not 1 <= len(functions) <= len(xs):
+        raise ValueError("Число функций phi должно быть от 1 до числа узлов.")
+    values = [[finite(phi(x)) for x in xs] for phi in functions]
+    matrix = [[fsum(a * b for a, b in zip(row, column)) for column in values] for row in values]
+    rhs = [fsum(y * v for y, v in zip(ys, row)) for row in values]
     coefficients = solve(matrix, rhs)
 
     def evaluate(x):
-        t = (x - center) / scale
-        value = 0.0
-        for coefficient in reversed(coefficients):
-            value = value * t + coefficient
-        return finite(value)
+        return finite(fsum(a * phi(x) for a, phi in zip(coefficients, functions)))
 
-    return evaluate, coefficients, center, scale
+    return evaluate, coefficients, matrix, rhs
+
+
+def least_squares(xs, ys, degree):
+    """МНК для phi_j(x) = x^j."""
+    if not isinstance(degree, int) or not 0 <= degree < len(xs):
+        raise ValueError("Степень должна быть от 0 до числа узлов минус один.")
+    functions = [lambda x, j=j: x ** j for j in range(degree + 1)]
+    model, coefficients, _, _ = least_squares_basis(xs, ys, functions)
+    # Сохраняем формат результата для вызывающего кода: t = (x - 0) / 1.
+    return model, coefficients, 0.0, 1.0

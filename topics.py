@@ -2,12 +2,12 @@
 
 from bisect import bisect_right
 from functools import partial
-from math import fsum, sqrt
+from math import fsum
 
 import visualization as visual
 
-from approximation import cubic_spline, least_squares, linear_interpolation, newton_polynomial, ordered_points
-from differentiation import differentiate, weight_system
+from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
+from differentiation import coefficient_system, differentiate
 from integration import RULES, integrate
 from linear import print_matrix
 from nonlinear import bisect, newton_root, newton_system, refine_root
@@ -55,8 +55,8 @@ def system(custom, plots=True):
         jacobian = [[expression(term, variables) for term in row] for row in (("2*x1", "2*x2"), ("1", "-1"))]
         start = [1.5, 0.5]
     eps, steps = settings(custom)
-    print(f"Остановка: max(abs(dx_i)) <= {eps:g}. Предел шагов: {steps}.")
-    print("На каждом шаге решаем J(x) * dx = -F(x), затем x_next = x + dx.")
+    print(f"Остановка: max(abs(x_i^(n+1) - x_i^n)) <= {eps:g}. Предел шагов: {steps}.")
+    print("Решаем sum_j((df_i/dx_j)(x^n) * Delta_x_j) = -f_i(x^n). Затем x^(n+1) = x^n + Delta_x.")
 
     shown = []
 
@@ -64,11 +64,11 @@ def system(custom, plots=True):
         if plots and len(shown) < visual.LIMIT:
             shown.append((step, x, matrix, updated))
         print(f"\nШаг {step}. x = ({formatted(x)})")
-        print("Система [J(x) | -F(x)]:")
+        print("Частные производные в x^n | -f_i(x^n):")
         rows = [[f"{value:.9g}" for value in (*row, -rhs)] for row, rhs in zip(matrix, values)]
         print_matrix(rows, bars=(len(x),))
-        print(f"dx = ({formatted(delta)}); x_next = ({formatted(updated)})")
-        print(f"max(abs(dx_i)) = {max(map(abs, delta)):.9g}")
+        print(f"Delta_x = ({formatted(delta)}); x^(n+1) = ({formatted(updated)})")
+        print(f"max(abs(x_i^(n+1) - x_i^n)) = {max(map(abs, delta)):.9g}")
 
     answer, history = newton_system(functions, jacobian, start, eps, steps, trace=trace)
     if not history:
@@ -137,11 +137,15 @@ def approximate(custom, plots=True):
     x = number(input("Точка вычисления x: ")) if custom else 1.2
     if not xs[0] <= x <= xs[-1]:
         raise ValueError("Точка вычисления должна лежать в пределах узлов.")
-    degree = int(input("Степень многочлена МНК: ")) if custom else 2
+    basis = input("Функции phi для МНК через ; [Enter — 1; x; x^2]: ").strip() if custom else ""
+    formulas = [part.strip() for part in (basis or "1; x; x^2").split(";")]
+    if not basis and len(xs) == 2:
+        formulas = formulas[:2]
+    functions = [expression(formula) for formula in formulas]
     newton, divided = newton_polynomial(xs, ys)
     linear, lines = linear_interpolation(xs, ys)
     spline, pieces = cubic_spline(xs, ys)
-    fit, coefficients, center, scale = least_squares(xs, ys, degree)
+    fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions)
     models = {"Ньютон": newton, "Линейная": linear, "Сплайн": spline, "МНК": fit}
     print("Узлы:", list(zip(xs, ys)))
     print("Ньютон: a[k] = f[x0,...,xk]; P(x) = a[0] + a[1]*(x-x0) + a[2]*(x-x0)*(x-x1) + ...")
@@ -152,11 +156,15 @@ def approximate(custom, plots=True):
     print(f"Линейная: L(x) = a + b*t, t = x - ({xs[i]:g}); a, b = {formatted(lines[i])}")
     print(f"Сплайн: S(x) = a + b*t + c*t^2/2 + d*t^3/6, t = x - ({xs[i+1]:g}).")
     a, b, c_half, d_sixth = pieces[i]
-    print(f"a, b, c, d = {formatted((a, b, 2*c_half, 6*d_sixth))}")
-    print("Сначала прогонкой находим S'' в узлах. На концах S'' = 0.")
-    print(f"МНК: решаем нормальные уравнения для степеней t = (x - ({center:.8g})) / {scale:.8g}.")
-    print("Коэффициенты по возрастанию степени:", formatted(coefficients))
-    print(f"СКО МНК: {sqrt(fsum((fit(node) - y)**2 for node, y in zip(xs, ys)) / len(xs)):.8g}")
+    print(f"a_i, b_i, c_i, d_i = {formatted((a, b, 2*c_half, 6*d_sixth))}")
+    print("Находим c_i из системы уравнений для сплайна. На концах c_0 = c_n = 0.")
+    print("МНК: phi(x) = sum_j(a_j * phi_j(x)), минимизируем S = sum_i((phi(x_i) - y_i)^2).")
+    print("Функции phi_j:", ", ".join(formulas))
+    print("Приравниваем dS/da_j к нулю. Система уравнений для a_j:")
+    print_matrix([[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)],
+                 bars=(len(functions),))
+    print("Коэффициенты a_j:", formatted(coefficients))
+    print(f"Сумма квадратов S = {fsum((fit(node) - y)**2 for node, y in zip(xs, ys)):.8g}")
     for name, model in models.items():
         print(f"{name:10s} при x = {x:g}: {model(x):.10g}")
 
@@ -173,16 +181,16 @@ def quadratures(custom, plots=True):
         raise ValueError("Введите от 1 до 10000 частичных отрезков.")
 
     print(f"f(x) = {formula}, [{a:g}; {b:g}], n = {n}")
-    print(f"Шаг h = (b - a) / n = {(b-a)/n:.9g}. Для Q(h/2) складываем две половины.")
+    print(f"Шаг h = (b - a) / n = {(b-a)/n:.9g}. I_(h/2),i считаем на двух половинах частичного отрезка.")
     formulas = ("h * f(m)", "h * (f(a) + f(b)) / 2", "h * (f(a) + 4*f(m) + f(b)) / 6")
     for method, rule_formula in zip(RULES, formulas):
         value, error, panels = integrate(f, a, b, n, method)
         coarse = fsum(panel.coarse for panel in panels)
         _, order = RULES[method]
-        print(f"\n{method}. На каждом участке Q(h) = {rule_formula}, m = (a + b) / 2.")
-        print(f"R = abs(Q(h/2) - Q(h)) / (2^{order} - 1).")
-        print(f"I(h) = {coarse:.11g}, I(h/2) = {value:.11g}, сумма R = {error:.4g}")
-        print("  Отрезок                   Q(h)         Q(h/2)       R")
+        print(f"\n{method}. На частичном отрезке I_h,i = {rule_formula}, m = (a + b) / 2.")
+        print(f"По записи в лекции: abs(I_(h/2),i - I_h,i) / (2^{order} - 1).")
+        print(f"I_h = {coarse:.11g}, I_(h/2) = {value:.11g}, сумма оценок = {error:.4g}")
+        print("  Отрезок                   I_h,i        I_(h/2),i   Оценка")
         for panel in panels:
             interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
             print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
@@ -212,24 +220,26 @@ def derivative(custom, plots=True):
         ys = [function(node) for node in xs]
     x = number(input("Точка дифференцирования: ")) if custom else 0.6
     order = int(input("Порядок производной: ")) if custom else 1
-    value, weights = differentiate(xs, ys, x, order)
-    print("Таблица:", list(zip(xs, ys)))
-    matrix, rhs, scale = weight_system(xs, x, order)
-    print(f"Ищем производную порядка {order} в x = {x:g}.")
-    print(f"Берём степени от первого узла: t_i = (x_i - x0) / s, s = {scale:.9g}.")
-    print("Справа производные степеней в точке t = (x - x0) / s.")
-    print("Система для нормированных весов v_i [коэффициенты | правая часть]:")
-    rows = [[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)]
-    print_matrix(rows, bars=(len(xs),))
-    print(f"Весовые коэффициенты w_i = v_i / s^{order}:", formatted(weights))
-    print("Подстановка: " + " + ".join(f"({w:.9g}) * ({y:.9g})" for w, y in zip(weights, ys)))
-    print(f"Производная порядка {order} при x = {x:g}: {value:.12g}")
+    value, coefficients = differentiate(xs, ys, x, order)
+    matrix, rhs = coefficient_system(xs, x, order)
+    print("x_i:   ", formatted(xs))
+    print("U(x_i):", formatted(ys))
+    print(f"Ищем U^({order})(x*) при x* = {x:g}.")
+    print(f"U^({order})(x*) ≈ C0 * U(x0) + ... + C{len(xs)-1} * U(x{len(xs)-1}).")
+    for k, (row, target) in enumerate(zip(matrix, rhs)):
+        function_name = "1" if k == 0 else f"(x - x0)^{k}"
+        lhs = " + ".join(f"({v:.9g}) * C{i}" for i, v in enumerate(row))
+        print(f"U(x) = {function_name}: {lhs} = {target:.9g}")
+    print("Коэффициенты C_i:", formatted(coefficients))
+    print("Подставляем значения U(x_i): " +
+          " + ".join(f"({c:.9g}) * ({y:.9g})" for c, y in zip(coefficients, ys)))
+    print(f"U^({order})({x:g}) ≈ {value:.12g}")
 
     if plots:
         interpolant = None
         if function is None:
             interpolant, _ = newton_polynomial(xs, ys)
-        visual.differentiation(xs, ys, x, order, weights, value, interpolant, function=function, exact=exact)
+        visual.differentiation(xs, ys, x, order, coefficients, value, interpolant, function=function, exact=exact)
 
 
 TOPICS = {

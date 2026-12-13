@@ -13,20 +13,17 @@ def differentiate(xs, ys, x, order):
     if not min(xs) <= finite(x) <= max(xs):
         raise ValueError("Точка дифференцирования должна лежать в пределах узлов.")
 
-    matrix, rhs, scale = weight_system(xs, x, order)
-    weights = [finite(weight / scale ** order) for weight in solve(matrix, rhs)]
-    return finite(fsum(weight * finite(y) for weight, y in zip(weights, ys))), weights
+    matrix, rhs = coefficient_system(xs, x, order)
+    coefficients = solve(matrix, rhs)
+    return finite(fsum(c * finite(y) for c, y in zip(coefficients, ys))), coefficients
 
 
-def weight_system(xs, x, order):
-    """Условия точности на степенях относительно первого узла."""
-    origin = xs[0]
-    offsets = [finite(node - origin) for node in xs]
-    scale = max(map(abs, offsets))
-    nodes = [value / scale for value in offsets]
-    target = (x - origin) / scale
-    matrix = [[t ** k for t in nodes] for k in range(len(xs))]
+def coefficient_system(xs, x, order):
+    """Строка k соответствует U(x) = (x - x0)^k."""
+    offsets = [finite(node - xs[0]) for node in xs]
+    target = x - xs[0]
+    matrix = [[t ** k for t in offsets] for k in range(len(xs))]
     rhs = [0.0] * order
-    rhs.extend(factorial(k) / factorial(k-order) * target ** (k-order)
+    rhs.extend(factorial(k) / factorial(k - order) * target ** (k - order)
                for k in range(order, len(xs)))
-    return matrix, rhs, scale
+    return matrix, rhs

@@ -18,7 +18,7 @@ def simpson(f, a, b):
     return (b - a) * (f(a) + 4 * f(a + (b - a) / 2) + f(b)) / 6
 
 
-RULES = {"Прямоугольники (средние)": (midpoint, 2), "Трапеции": (trapezoid, 2), "Симпсон": (simpson, 4)}
+RULES = {"Прямоугольники (средние)": (midpoint, 3), "Трапеции": (trapezoid, 3), "Симпсон": (simpson, 5)}
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ class Panel:
 
 
 def integrate(f, a, b, n, rule):
-    """На каждом из n отрезков сравнивает одну панель с двумя половинными."""
+    """На частичных отрезках считает I_h,i, I_h/2,i и оценку из конспекта."""
     width = finite(finite(b) - finite(a))
     if width <= 0 or not isinstance(n, int) or n < 1:
         raise ValueError("Нужны a < b и положительное целое число отрезков.")
