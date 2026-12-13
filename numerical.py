@@ -10,7 +10,7 @@ def finite(value):
     return value
 
 
-def solve(matrix, rhs):
+def solve(matrix, rhs, *, trace=None):
     """Исключение Гаусса с выбором максимума в столбце."""
     n = len(rhs)
     if not n or len(matrix) != n or any(len(row) != n for row in matrix):
@@ -21,16 +21,28 @@ def solve(matrix, rhs):
         rows[k], rows[pivot] = rows[pivot], rows[k]
         if rows[k][k] == 0:
             raise ValueError("Матрица вырождена.")
+        if trace is not None:
+            trace("pivot", k, pivot, rows[k][k])
+        changed = pivot != k
         for i in range(k + 1, n):
+            if rows[i][k] == 0:
+                continue
             factor = rows[i][k] / rows[k][k]
             rows[i][k] = 0
+            changed = True
             for j in range(k + 1, n + 1):
                 rows[i][j] = finite(rows[i][j] - factor * rows[k][j])
+            if trace is not None:
+                trace("subtract", i, k, factor)
+        if trace is not None and changed:
+            trace("matrix", rows)
 
     answer = [0.0] * n
     for i in reversed(range(n)):
         tail = math.fsum(rows[i][j] * answer[j] for j in range(i + 1, n))
         answer[i] = finite((rows[i][-1] - tail) / rows[i][i])
+        if trace is not None:
+            trace("back", i, rows[i], tail, answer)
     return answer
 
 
