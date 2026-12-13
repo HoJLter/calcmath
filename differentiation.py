@@ -5,11 +5,11 @@ from math import factorial, fsum
 from numerical import finite, solve
 
 
-def differentiate(xs, ys, x, order, *, trace=None):
+def differentiate(xs, ys, x, order):
     if len(xs) != len(ys):
         raise ValueError("В каждом узле должно быть задано значение функции.")
     matrix, rhs = coefficient_system(xs, x, order)
-    coefficients = solve(matrix, rhs, trace=trace)
+    coefficients = solve(matrix, rhs)
     return finite(fsum(c * finite(y) for c, y in zip(coefficients, ys))), coefficients
 
 

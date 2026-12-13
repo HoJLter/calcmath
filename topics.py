@@ -280,37 +280,12 @@ def derivative(custom):
                 multiplier *= factor
             print(f"  Слева: {multiplier} * ({x:g} - ({xs[0]:g}))^{k-order} = {target:.9g}")
         print(f"  {target:.9g} = {rhs_formula}")
-    print("\n3. Решаем СЛАУ методом Гаусса с выбором главного элемента по столбцу.")
-    print(f"Исходная расширенная матрица [A | b]. Строки идут от U(x) = 1 до U(x) = (x - x0)^{len(xs)-1}.")
+    print("\n3. Записываем систему в виде расширенной матрицы [A | b].")
     headers = [f"C{i}" for i in range(len(xs))] + ["b"]
+    rows = [[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)]
+    print_matrix(rows, headers=headers, bars=(len(xs),))
 
-    def show(rows):
-        print_matrix([[f"{v:.9g}" for v in row] for row in rows], headers=headers, bars=(len(xs),))
-
-    show([(*row, target) for row, target in zip(matrix, rhs)])
-
-    def trace(event, *data):
-        if event == "pivot":
-            col, row, value = data
-            print(f"\nСтолбец C{col}: главный элемент {value:.9g} в строке {row + 1}.")
-            if row != col:
-                print(f"Меняем местами строки {col + 1} и {row + 1}.")
-        elif event == "subtract":
-            row, pivot, factor = data
-            print(f"Строка {row + 1} = строка {row + 1} - ({factor:.9g}) * строка {pivot + 1}.")
-        elif event == "matrix":
-            show(data[0])
-        else:
-            i, row, tail, answer = data
-            if i == len(xs) - 1:
-                print("\nОбратный ход. Идём снизу вверх и подставляем уже найденные C_i.")
-            terms = " + ".join(f"({row[j]:.9g}) * ({answer[j]:.9g})"
-                               for j in range(i + 1, len(xs)) if row[j] != 0)
-            if terms:
-                print(f"  Сумма известных слагаемых: {terms} = {tail:.9g}.")
-            print(f"  C{i} = ({row[-1]:.9g} - ({tail:.9g})) / ({row[i]:.9g}) = {answer[i]:.9g}")
-
-    value, coefficients = differentiate(xs, ys, x, order, trace=trace)
+    value, coefficients = differentiate(xs, ys, x, order)
     print("\nКоэффициенты C_i:", formatted(coefficients))
     print("\n4. Подставляем исходные значения U(x_i): " +
           " + ".join(f"({c:.9g}) * ({y:.9g})" for c, y in zip(coefficients, ys)))
