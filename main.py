@@ -32,10 +32,23 @@ LINEAR_METHODS = {
     "5": "Метод Зейделя",
 }
 METHODS = {**LINEAR_METHODS, **{mode: label for mode, (label, _) in TOPICS.items()}}
+SECTIONS = (
+    ("Линейные уравнения и системы", ("1", "2", "3", "4", "5")),
+    ("Нелинейные уравнения и системы", ("6", "7", "11")),
+    ("Аппроксимация", ("8",)),
+    ("Численное интегрирование", ("9",)),
+    ("Численное дифференцирование", ("10",)),
+)
+SECTION_CODES = {
+    mode: f"{section}.{item}"
+    for section, (_, modes) in enumerate(SECTIONS, 1)
+    for item, mode in enumerate(modes, 1)
+}
+MODE_BY_CODE = {code: mode for mode, code in SECTION_CODES.items()}
 
 
 def run_method(mode, *, custom):
-    print(f"\n{mode}. {METHODS[mode]}")
+    print(f"\n{SECTION_CODES[mode]} {METHODS[mode]}")
     if mode in TOPICS:
         TOPICS[mode][1](custom)
         return
@@ -96,16 +109,18 @@ def run_method(mode, *, custom):
 
 def main():
     while True:
-        print()
-        for number, label in METHODS.items():
-            print(f"{number}. {label}")
-        print("0. Выход")
+        for section, (heading, modes) in enumerate(SECTIONS, 1):
+            print(f"\n{section}. {heading}")
+            for mode in modes:
+                print(f"  {SECTION_CODES[mode]} {METHODS[mode]}")
+        print("\n0. Выход")
         try:
             mode = input("Выбери метод: ").strip()
             if mode == "0":
                 return
+            mode = MODE_BY_CODE.get(mode, mode)
             if mode not in METHODS:
-                print("Введи номер от 0 до 11.")
+                print("Введи номер метода, например 1.1 или 5.1.")
                 continue
 
             edit = input("Enter — готовый пример, 1 — свой ввод: ").strip()
@@ -121,10 +136,10 @@ def main():
 
 if __name__ == "__main__":
     parser = ArgumentParser(description="Численные методы с пошаговым выводом")
-    parser.add_argument("--demo", choices=METHODS, metavar="НОМЕР",
-                        help="показать решение готового примера (1–11) без меню")
+    parser.add_argument("--demo", choices=(*MODE_BY_CODE, *METHODS), metavar="НОМЕР",
+                        help="показать готовый пример по номеру из меню, например 5.1")
     args = parser.parse_args()
     if args.demo is None:
         main()
     else:
-        run_method(args.demo, custom=False)
+        run_method(MODE_BY_CODE.get(args.demo, args.demo), custom=False)
