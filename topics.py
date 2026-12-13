@@ -1,14 +1,10 @@
 """Консольный ввод и демонстрационные задачи."""
 
-from bisect import bisect_right
-from functools import partial
-from math import fsum, perm
+from math import perm
 
-from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import coefficient_system, differentiate
-from integration import RULES, integrate, integrate_to_tolerance
 from linear import print_matrix
-from nonlinear import bisect, newton_root, newton_system, refine_root
+from nonlinear import bisect, newton_system, refine_root
 from numerical import expression, finite
 
 
@@ -27,12 +23,6 @@ def settings(custom):
     if custom:
         return number(input("Допуск ε [1e-10]: ") or "1e-10"), int(input("Предел итераций [100]: ") or "100")
     return 1e-10, 100
-
-
-def points(custom, default_x, default_y):
-    if custom:
-        return ordered_points(vector(input("Узлы x через пробел: ")), vector(input("Значения y через пробел: ")))
-    return default_x, default_y
 
 
 def system(custom):
@@ -74,7 +64,7 @@ def system(custom):
     print("Проверка подстановкой: f_i(x) = (" + formatted(f(*answer) for f in functions) + ")")
 
 
-def scalar(custom, default_mode=""):
+def scalar(custom):
     formula = input("f(x) = ") if custom else "x^3-x-2"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (1.0, 2.0)
@@ -94,149 +84,17 @@ def scalar(custom, default_mode=""):
 
     lo, hi = bisect(f, a, b, bisect_eps, steps, trace=trace)
     print(f"После половинного деления: [{lo:.12g}; {hi:.12g}]")
-    mode = input("Уточнение [Enter — вариант по умолчанию, 1 — простая итерация, 2 — Ньютон]: ").strip() if custom else ""
-    mode = mode or default_mode
     start = lo / 2 + hi / 2
-    derivative = update = None
-    if mode in ("", "2"):
-        print("\n2. Уточнение методом Ньютона: x_next = x - f(x) / f'(x).")
-        derivative_formula = input("f'(x) = ") if custom else "3*x^2-1"
-        derivative = expression(derivative_formula)
-        print(f"f'(x) = {derivative_formula}")
-        second_formula = input("f''(x) для выбора конца по лекции [Enter — середина]: ").strip() if custom else "6*x"
-        if second_formula and lo != hi:
-            second = expression(second_formula)
-            products = [f(end) * second(end) for end in (lo, hi)]
-            print(f"Проверяем f(x) * f''(x) > 0 на концах: {formatted(products)}.")
-            start = next((end for end, product in zip((lo, hi), products) if product > 0), start)
-        root, history = newton_root(f, derivative, start, eps, steps)
-    elif mode == "1":
-        update_formula = input("phi(x) для x_next = phi(x): ") if custom else "(x+2)^(1/3)"
-        update = expression(update_formula)
-        print(f"\n2. Метод простой итерации: x_next = phi(x), где phi(x) = {update_formula}.")
-        root, history = refine_root(f, update, start, eps, steps)
-    else:
-        raise ValueError("Нажмите Enter или введите 1 или 2.")
+    update_formula = input("phi(x) для x_next = phi(x): ") if custom else "(x+2)^(1/3)"
+    update = expression(update_formula)
+    print(f"\n2. Метод простой итерации: x_next = phi(x), где phi(x) = {update_formula}.")
+    root, history = refine_root(f, update, start, eps, steps)
     print(f"Старт уточнения: x0 = {start:.12g}. Остановка: abs(x_next - x) <= {eps:g}.")
     for step, (old, new) in enumerate(zip(history, history[1:]), 1):
-        if derivative is None:
-            substitution = f"phi({old:.12g})"
-        else:
-            substitution = f"{old:.12g} - ({f(old):.9g}) / ({derivative(old):.9g})"
-        print(f"{step:2}. x_next = {substitution} = {new:.12g}; изменение = {abs(new - old):.9g}")
+        print(f"{step:2}. x_next = phi({old:.12g}) = {new:.12g}; изменение = {abs(new - old):.9g}")
     print(f"Корень: {root:.12g}. Проверка подстановкой: f(x) = {f(root):.9g}.")
     change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
-
-
-def approximate(custom):
-    xs, ys = points(custom, [0, 0.7, 1.5, 2.6, 4], [0, 0.8, 1, 0.4, -0.7])
-    x = number(input("Точка вычисления x: ")) if custom else 1.2
-    if not xs[0] <= x <= xs[-1]:
-        raise ValueError("Точка вычисления должна лежать в пределах узлов.")
-    basis = input("Функции phi для МНК через ; [Enter — 1; x; x^2]: ").strip() if custom else ""
-    formulas = [part.strip() for part in (basis or "1; x; x^2").split(";")]
-    if not basis and len(xs) == 2:
-        formulas = formulas[:2]
-    functions = [expression(formula) for formula in formulas]
-    differences = []
-    newton, divided = newton_polynomial(xs, ys, trace=lambda k, row: differences.append((k, row)))
-    linear, lines = linear_interpolation(xs, ys)
-    spline, pieces = cubic_spline(xs, ys)
-    fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions)
-    models = {"Ньютон": newton, "Линейная": linear, "Сплайн": spline, "МНК": fit}
-    print("Условие: вычислить значения в точке x =", f"{x:g}")
-    print_matrix([[f"{i}", f"{node:.9g}", f"{value:.9g}"] for i, (node, value) in enumerate(zip(xs, ys))],
-                 headers=["i", "x_i", "y_i"])
-    print("\n1. Интерполяционный многочлен Ньютона для неравноотстоящих узлов")
-    print("f[x_i,...,x_j] = (f[x_(i+1),...,x_j] - f[x_i,...,x_(j-1)]) / (x_j - x_i).")
-    print(f"Первая разность: ({ys[1]:g} - ({ys[0]:g})) / ({xs[1]:g} - ({xs[0]:g})) = {divided[1]:.9g}")
-    for order, row in differences:
-        print(f"Разности порядка {order}:", formatted(row))
-    terms = [f"({c:.9g})" + "".join(f" * (x - ({node:g}))" for node in xs[:k])
-             for k, c in enumerate(divided)]
-    print("P(x) = " + " + ".join(terms))
-    print(f"P({x:g}) = {newton(x):.10g}")
-
-    i = min(bisect_right(xs, x) - 1, len(xs) - 2)
-    left, right = xs[i:i+2]
-    print("\n2. Кусочно-линейная интерполяция")
-    print(f"Берём отрезок [{left:g}; {right:g}].")
-    print(f"Наклон = ({ys[i+1]:g} - ({ys[i]:g})) / ({right:g} - ({left:g})) = {lines[i][1]:.9g}.")
-    k_i = lines[i][1]
-    b_i = ys[i] - k_i * left
-    print(f"S_i(x) = k_i * x + b_i; b_i = y_(i-1) - k_i * x_(i-1) = {b_i:.9g}.")
-    print(f"S_i({x:g}) = ({k_i:.9g}) * {x:g} + ({b_i:.9g}) = {linear(x):.10g}")
-
-    print("\n3. Кубический сплайн")
-    print("В узлах совпадают значения соседних кубиков, их первые и вторые производные.")
-    print("Для i = 1, ..., n-1 решаем систему из формулы (25):")
-    print("h_i*c_(i-1) + 2*(h_i+h_(i+1))*c_i + h_(i+1)*c_(i+1)")
-    print("    = 6*((y_(i+1)-y_i)/h_(i+1) - (y_i-y_(i-1))/h_i).")
-    print("Краевые условия: c_0 = c_n = 0.")
-    print("После решения: d_i = (c_i-c_(i-1))/h_i; b_i = (y_i-y_(i-1))/h_i + c_i*h_i/2 - d_i*h_i^2/6.")
-    print("h_i = x_i - x_(i-1); c_i:", formatted([0, *(2 * piece[2] for piece in pieces)]))
-    a, b, c_half, d_sixth = pieces[i]
-    print(f"На [{left:g}; {right:g}] берём t = x - ({right:g}).")
-    print(f"S_i(x) = {a:.9g} + ({b:.9g})*t + ({2*c_half:.9g})*t^2/2 + ({6*d_sixth:.9g})*t^3/6.")
-    print(f"S_i({x:g}) = {spline(x):.10g}")
-
-    print("\n4. Метод наименьших квадратов")
-    print("phi(x) = sum_j(a_j * phi_j(x)); минимизируем S = sum_i((phi(x_i) - y_i)^2).")
-    print("Функции phi_j:", ", ".join(formulas))
-    print("Из dS/da_j = 0 получаем систему: слева sum_i(phi_j(x_i)*phi_k(x_i)), справа sum_i(y_i*phi_j(x_i)).")
-    print_matrix([[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)],
-                 bars=(len(functions),))
-    print("Коэффициенты a_j:", formatted(coefficients))
-    print(f"phi({x:g}) = {fit(x):.10g}; сумма квадратов S = {fsum((fit(node) - y)**2 for node, y in zip(xs, ys)):.8g}.")
-
-
-def quadratures(custom):
-    formula = input("f(x) = ") if custom else "exp(x)"
-    f = expression(formula)
-    a, b = vector(input("Границы a b: "), 2) if custom else (0.0, 1.0)
-    partition = input("Число частичных отрезков или eps=0.001: ").strip() if custom else "4"
-    eps = number(partition.split("=", 1)[1]) if partition.startswith("eps=") else None
-    n = int(partition) if eps is None else None
-    if n is not None and not 1 <= n <= 10000:
-        raise ValueError("Введите от 1 до 10000 частичных отрезков.")
-    print(f"f(x) = {formula}, [{a:g}; {b:g}]")
-    if eps is not None:
-        print(f"Выбираем h по условию (18): оценка на [x_(i-1); x_i] <= {eps:g} * h_i / (b - a).")
-    print("I_(h/2),i считаем на двух половинах частичного отрезка.")
-    formulas = ("h * f(m)", "h * (f(a) + f(b)) / 2", "h * (f(a) + 4*f(m) + f(b)) / 6")
-    for method, rule_formula in zip(RULES, formulas):
-        if eps is None:
-            value, error, panels = integrate(f, a, b, n, method)
-        else:
-            value, error, panels = integrate_to_tolerance(f, a, b, eps, method)
-        print(f"\n{method}: n = {len(panels)}, h = {(b - a) / len(panels):.9g}.")
-        coarse = fsum(panel.coarse for panel in panels)
-        _, order = RULES[method]
-        print(f"На частичном отрезке I_h,i = {rule_formula}, m = (a + b) / 2.")
-        first = panels[0]
-        h = first.right - first.left
-        center = first.left + h / 2
-        fa, fm, fb = (f(v) for v in (first.left, center, first.right))
-        print(f"Первый отрезок: [{first.left:g}; {first.right:g}], h = {h:g}.")
-        if method == "Прямоугольники (средние)":
-            substitution = f"{h:g} * ({fm:.9g})"
-        elif method == "Трапеции":
-            substitution = f"{h:g} * ({fa:.9g} + {fb:.9g}) / 2"
-        else:
-            substitution = f"{h:g} * ({fa:.9g} + 4 * {fm:.9g} + {fb:.9g}) / 6"
-        print(f"I_h,1 = {substitution} = {first.coarse:.9g}.")
-        print(f"Оценка по записи в лекции: abs({first.fine:.9g} - {first.coarse:.9g}) / (2^{order} - 1)"
-              f" = {first.error:.9g}.")
-        print(f"I_h = {coarse:.11g}, I_(h/2) = {value:.11g}, сумма оценок = {error:.4g}")
-        print("  Отрезок                   I_h,i        I_(h/2),i   Оценка")
-        for i, panel in enumerate(panels):
-            if 8 <= i < len(panels) - 1:
-                if i == 8:
-                    print(f"  ... ещё {len(panels) - 9} отрезков ...")
-                continue
-            interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
-            print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
 
 
 def formatted(values):
@@ -254,7 +112,9 @@ def derivative(custom):
             slope = input("f'(x) для сравнения [Enter — пропустить]: ").strip()
             exact = expression(slope) if slope else None
         else:
-            xs, ys = points(True, [], [])
+            xs = vector(input("Узлы x через пробел: "))
+            ys = vector(input("Значения y через пробел: "), len(xs))
+            xs, ys = map(list, zip(*sorted(zip(xs, ys))))
     else:
         xs = [-1, 0, 0.6, 1.5]
         function, exact = expression("x^3"), expression("3*x^2")
@@ -315,9 +175,6 @@ def derivative(custom):
 
 TOPICS = {
     "6": ("Ньютон для системы нелинейных уравнений", system),
-    "7": ("Половинное деление и уточнение корня", scalar),
-    "8": ("Интерполяция и метод наименьших квадратов", approximate),
-    "9": ("Интегрирование и оценки Рунге", quadratures),
+    "11": ("Половинное деление с уточнением простой итерацией", scalar),
     "10": ("Дифференцирование методом неопределённых коэффициентов", derivative),
-    "11": ("Половинное деление и простая итерация", partial(scalar, default_mode="1")),
 }

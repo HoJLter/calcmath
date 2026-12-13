@@ -59,16 +59,6 @@ def refine_root(f, update, start, eps=1e-10, steps=100):
     raise ValueError("Уточнение не сошлось. Проверьте формулу и начальное приближение.")
 
 
-def newton_root(f, derivative, start, eps=1e-10, steps=100):
-    def update(x):
-        slope = finite(derivative(x))
-        if slope == 0:
-            raise ValueError("Производная равна нулю в текущем приближении.")
-        return x - finite(f(x)) / slope
-
-    return refine_root(f, update, start, eps, steps)
-
-
 def newton_system(functions, jacobian, start, eps=1e-10, steps=100, *, trace=None):
     """Решает J(x)·Δ = −F(x), возвращает решение и размеры шагов."""
     tolerance(eps, steps)

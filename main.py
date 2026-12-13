@@ -33,15 +33,13 @@ LINEAR_METHODS = {
 }
 METHODS = {**LINEAR_METHODS, **{mode: label for mode, (label, _) in TOPICS.items()}}
 SECTIONS = (
-    ("Линейные уравнения и системы", ("1", "2", "3", "4", "5")),
-    ("Нелинейные уравнения и системы", ("6", "7", "11")),
-    ("Аппроксимация", ("8",)),
-    ("Численное интегрирование", ("9",)),
-    ("Численное дифференцирование", ("10",)),
+    (1, "Линейные уравнения и системы", ("1", "2", "3", "4", "5")),
+    (2, "Нелинейные уравнения и системы", ("6", "11")),
+    (5, "Численное дифференцирование", ("10",)),
 )
 SECTION_CODES = {
     mode: f"{section}.{item}"
-    for section, (_, modes) in enumerate(SECTIONS, 1)
+    for section, _, modes in SECTIONS
     for item, mode in enumerate(modes, 1)
 }
 MODE_BY_CODE = {code: mode for mode, code in SECTION_CODES.items()}
@@ -109,7 +107,7 @@ def run_method(mode, *, custom):
 
 def main():
     while True:
-        for section, (heading, modes) in enumerate(SECTIONS, 1):
+        for section, heading, modes in SECTIONS:
             print(f"\n{section}. {heading}")
             for mode in modes:
                 print(f"  {SECTION_CODES[mode]} {METHODS[mode]}")
