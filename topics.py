@@ -38,26 +38,20 @@ def points(custom, default_x, default_y):
     return default_x, default_y
 
 
-def show_plots(title, panels, columns=1):
+def show_plot(title, xlabel, ylabel, draw):
     try:
         from matplotlib import pyplot as plt
     except ImportError:
         print("Для графиков установите Matplotlib: python -m pip install -r requirements.txt")
         return
 
-    rows = (len(panels) + columns - 1) // columns
-    figure, axes = plt.subplots(rows, columns, squeeze=False,
-                                figsize=(max(7, columns * 4.8), min(9, rows * 3.8)), layout="constrained")
+    figure, ax = plt.subplots(figsize=(8, 4.6), layout="constrained")
     try:
-        figure.suptitle(title)
-        for ax, (subtitle, xlabel, ylabel, draw) in zip(axes.flat, panels):
-            draw(ax)
-            ax.set(title=subtitle, xlabel=xlabel, ylabel=ylabel)
-            ax.grid(alpha=0.25)
-            if ax.get_legend_handles_labels()[0]:
-                ax.legend(fontsize="small")
-        for ax in list(axes.flat)[len(panels):]:
-            ax.set_visible(False)
+        draw(ax)
+        ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
+        ax.grid(alpha=0.2)
+        if ax.get_legend_handles_labels()[0]:
+            ax.legend()
         plt.show(block=True)
     finally:
         plt.close(figure)
@@ -123,10 +117,10 @@ def system(custom):
         for label, point in (("x0", initial), ("x1", next_point)):
             ax.annotate(label, point, xytext=(6, 8), textcoords="offset points")
 
-    panels = [("Как меняются координаты", "Номер шага", "Значение", draw_coordinates)]
     if len(start) == 2 and first_matrix:
-        panels.append(("Первый шаг: J(x0)*dx = -F(x0)", "Координата x1", "Координата x2", draw_linearization))
-    show_plots("Ньютон для системы", panels, columns=len(panels))
+        show_plot("Первый шаг Ньютона для системы", "x1", "x2", draw_linearization)
+    else:
+        show_plot("Приближения Ньютона", "Шаг", "Значение координаты", draw_coordinates)
 
 
 def scalar(custom):
@@ -138,7 +132,7 @@ def scalar(custom):
     print(f"f(x) = {formula}, f(a) = {f(a):.9g}, f(b) = {f(b):.9g}")
     print(f"Делим отрезок пополам до b - a <= {width:g} или точного нуля в узле.")
 
-    brackets = []
+    first_bisection = []
 
     def trace(step, left, right, mid, f_left, f_mid):
         if f_mid == 0:
@@ -151,7 +145,8 @@ def scalar(custom):
             kept = (mid, right)
         else:
             kept = (left, mid)
-        brackets.append((left, right, mid, kept))
+        if step == 1:
+            first_bisection.extend((mid, kept))
         print(f"{step}: [{left:.9g}; {right:.9g}], m = (a + b) / 2 = {mid:.9g}, f(m) = {f_mid:.9g}, {side}")
 
     lo, hi = bisect(f, a, b, width, steps, trace=trace)
@@ -175,51 +170,18 @@ def scalar(custom):
     change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
 
-    def draw_bisection(ax):
+    def draw(ax):
         xs = grid(a, b)
         ax.plot(xs, [f(x) for x in xs], label="f(x)")
         ax.axhline(0, color="0.5", linewidth=1)
-        if brackets:
-            left, right, mid, (keep_a, keep_b) = brackets[0]
-            ax.axvspan(keep_a, keep_b, color="C2", alpha=0.18, label="Оставляем после 1-го шага")
-            ax.axvline(mid, color="C3", linestyle=":", label="m = (a + b) / 2")
-            ax.scatter([left, mid, right], [f(left), f(mid), f(right)], zorder=3)
-        ax.scatter([root], [0], marker="x", color="black", label="Итоговый корень")
+        if first_bisection:
+            mid, (keep_a, keep_b) = first_bisection
+            if keep_a != keep_b:
+                ax.axvspan(keep_a, keep_b, color="C2", alpha=0.18, label="Оставляем эту половину")
+            ax.scatter([mid], [f(mid)], color="C1", zorder=3, label="Середина отрезка")
+        ax.scatter([root], [f(root)], marker="x", color="C3", zorder=4, label=f"Итог: x = {root:.6g}")
 
-    def draw_newton(ax):
-        old, new = history[:2]
-        separation = abs(new - old)
-        padding = max(separation * 0.45, abs(old) * 1e-14, 1e-15)
-        left, right = min(old, new) - padding, max(old, new) + padding
-        xs = grid(max(a, left), min(b, right))
-        value, slope = f(old), derivative(old)
-        ax.plot(xs, [f(x) for x in xs], label="f(x)")
-        ax.plot([left, right], [value + slope * (x - old) for x in (left, right)],
-                "--", color="C1", label="Касательная")
-        ax.axhline(0, color="0.5", linewidth=1)
-        ax.vlines(old, min(0, value), max(0, value), color="0.45", linestyle=":")
-        ax.scatter([old, new], [value, 0], color="C3", zorder=4)
-        ax.annotate("f(x0)", (old, value), xytext=(4, 7), textcoords="offset points")
-        ax.annotate("x1", (new, 0), xytext=(4, 7), textcoords="offset points")
-
-    def draw_fixed_point(ax):
-        shown = history[:5]
-        span = max(shown) - min(shown)
-        pad = max(span * 0.25, abs(start) * 1e-14, 1e-15)
-        xs = grid(min(shown) - pad, max(shown) + pad)
-        ax.plot(xs, xs, "--", label="y = x")
-        ax.plot(xs, [update(x) for x in xs], label="y = phi(x)")
-        for step, (old, new) in enumerate(zip(shown, shown[1:])):
-            ax.plot([old, old, new], [old, new, new], color="C3", marker=".",
-                    label="Вверх к phi(x), затем к y = x" if step == 0 else None)
-
-    panels = [("Половинное деление: первый шаг", "x", "f(x)", draw_bisection)]
-    if len(history) > 1:
-        if mode == "":
-            panels.append(("Ньютон: касательная пересекает y = 0", "x", "y", draw_newton))
-        else:
-            panels.append(("Простая итерация: x_next = phi(x)", "x", "y", draw_fixed_point))
-    show_plots("Отделение и уточнение корня", panels, columns=len(panels))
+    show_plot("Отделение корня", "x", "f(x)", draw)
 
 
 def approximate(custom):
@@ -250,40 +212,15 @@ def approximate(custom):
     for name, model in models.items():
         print(f"{name:10s} при x = {x:g}: {model(x):.10g}")
 
-    def draw_model(ax, model, label):
+    def draw(ax):
         samples = grid(xs[0], xs[-1])
-        ax.plot(samples, [model(t) for t in samples], label=label)
-        ax.scatter(xs, ys, color="black", label="Узлы", zorder=3)
-        ax.scatter([x], [model(x)], color="C3", label="Значение при заданном x", zorder=4)
+        for name, model in models.items():
+            ax.plot(samples, [model(t) for t in samples], label=name,
+                    linestyle="--" if name == "МНК" else "-")
+        ax.scatter(xs, ys, color="black", label="Табличные узлы", zorder=3)
+        ax.axvline(x, color="0.5", linestyle=":", label=f"x = {x:g}")
 
-    def draw_newton(ax):
-        draw_model(ax, newton, "Полный многочлен")
-        for count in range(2, min(len(xs), 4)):
-            partial, _ = newton_polynomial(xs[:count], ys[:count])
-            samples = grid(xs[0], xs[count - 1])
-            ax.plot(samples, [partial(t) for t in samples], "--", label=f"Узлов: {count}")
-
-    def draw_linear(ax):
-        draw_model(ax, linear, "Соседние узлы соединены отрезками")
-        ax.axvspan(xs[i], xs[i + 1], alpha=0.15, color="C1", label="Выбранный участок")
-
-    def draw_spline(ax):
-        draw_model(ax, spline, "Гладкая склейка кубиков")
-        for node in xs[1:-1]:
-            ax.axvline(node, color="0.65", linestyle=":", linewidth=0.8)
-        ax.axvspan(xs[i], xs[i + 1], alpha=0.15, color="C1", label="Один кубик")
-
-    def draw_fit(ax):
-        draw_model(ax, fit, "Многочлен МНК")
-        ax.vlines(xs, ys, [fit(node) for node in xs], color="C1",
-                  linestyles="dashed", label="Отклонения в узлах")
-
-    show_plots("Построение приближения по узлам", [
-        ("Ньютон: добавляем узлы", "x", "y", draw_newton),
-        ("Кусочно-линейная интерполяция", "x", "y", draw_linear),
-        ("Натуральный сплайн: стыки в узлах", "x", "y", draw_spline),
-        ("МНК: минимизируем сумму квадратов", "x", "y", draw_fit),
-    ], columns=2)
+    show_plot("Интерполяция и приближение", "x", "y", draw)
 
 
 def quadratures(custom):
@@ -297,7 +234,6 @@ def quadratures(custom):
     print(f"f(x) = {formula}, [{a:g}; {b:g}], n = {n}")
     print(f"Шаг h = (b - a) / n = {(b-a)/n:.9g}. Для Q(h/2) складываем две половины.")
     formulas = ("h * f(m)", "h * (f(a) + f(b)) / 2", "h * (f(a) + 4*f(m) + f(b)) / 6")
-    plot_panels = []
     for method, rule_formula in zip(RULES, formulas):
         value, error, panels = integrate(f, a, b, n, method)
         coarse = fsum(panel.coarse for panel in panels)
@@ -309,46 +245,20 @@ def quadratures(custom):
         for panel in panels:
             interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
             print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
-        panel = panels[0]
-        plot_panels.append((f"{method}: Q(h) = {panel.coarse:.5g}", "x", "y",
-                            quadrature_area(f, method, panel, split=False)))
-        plot_panels.append((f"Две половины: Q(h/2) = {panel.fine:.5g}, R = {panel.error:.3g}", "x", "y",
-                            quadrature_area(f, method, panel, split=True)))
+        if method == "Трапеции":
+            trapezoids = panels
 
-    show_plots("Рунге на первом частичном отрезке: сравниваем площади", plot_panels, columns=2)
-
-
-def quadrature_area(f, method, panel, *, split):
     def draw(ax):
-        left, right = panel.left, panel.right
-        middle = left + (right - left) / 2
-        samples = grid(left, right)
-        ax.plot(samples, [f(x) for x in samples], color="black", label="f(x)", zorder=3)
-        cuts = (left, middle, right) if split else (left, right)
-        for index, (a, b) in enumerate(zip(cuts, cuts[1:])):
-            m = a + (b - a) / 2
-            if method == "Прямоугольники (средние)":
-                xs, ys = [a, b], [f(m)] * 2
-                nodes = [m]
-            elif method == "Трапеции":
-                xs, ys = [a, b], [f(a), f(b)]
-                nodes = [a, b]
-            else:
-                xs = grid(a, b)
-                fa, fm, fb = f(a), f(m), f(b)
-                ts = [(x - a) / (b - a) for x in xs]
-                ys = [fa * (1 - t) * (1 - 2*t) + 4*fm*t*(1 - t) + fb*t*(2*t - 1) for t in ts]
-                nodes = [a, m, b]
-            ax.fill_between(xs, ys, 0, color=f"C{index}", alpha=0.25)
-            ax.plot(xs, ys, color=f"C{index}", linestyle="--",
-                    label="Модель для площади" if index == 0 else None)
-            ax.scatter(nodes, [f(x) for x in nodes], color=f"C{index}", zorder=4,
-                       label="Узлы формулы" if index == 0 else None)
-            for edge in (a, b):
-                ax.axvline(edge, color="0.6", linestyle=":", linewidth=0.8)
+        nodes = [panel.left for panel in trapezoids] + [trapezoids[-1].right]
+        heights = [f(x) for x in nodes]
+        samples = grid(a, b)
+        ax.plot(samples, [f(x) for x in samples], color="black", label="f(x)")
+        ax.fill_between(nodes, 0, heights, color="C0", alpha=0.25, label="Площади трапеций")
+        ax.plot(nodes, heights, "--", color="C0")
+        ax.vlines(nodes, 0, heights, color="C0", alpha=0.6, linewidth=0.8)
         ax.axhline(0, color="0.5", linewidth=0.8)
 
-    return draw
+    show_plot("Интеграл как сумма площадей трапеций", "x", "y", draw)
 
 
 def formatted(values):
@@ -382,7 +292,6 @@ def derivative(custom):
         ax.set_xticks(list(indices), [f"{node:.5g}" for node in xs], rotation=30)
         ax.axhline(0, color="0.5", linewidth=0.8)
 
-    panels = [(f"Сумма вкладов = {value:.6g}", "Узел x_i", "Вклад w_i * y_i", draw_terms)]
     if order == 1:
         interpolant, _ = newton_polynomial(xs, ys)
         y = interpolant(x)
@@ -394,8 +303,9 @@ def derivative(custom):
             ax.scatter(xs, ys, color="black", label="Узлы", zorder=3)
             ax.scatter([x], [y], color="tab:red", zorder=4)
 
-        panels.append((f"Наклон касательной = {value:.6g}", "x", "y", draw))
-    show_plots("Производная через взвешенную сумму", panels, columns=len(panels))
+        show_plot(f"Наклон касательной = {value:.6g}", "x", "y", draw)
+    else:
+        show_plot(f"Сумма вкладов = {value:.6g}", "Узел x_i", "Вклад w_i * y_i", draw_terms)
 
 
 TOPICS = {
