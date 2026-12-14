@@ -253,33 +253,49 @@ def show_linear_interpolation(xs, ys, x):
 def show_cubic_spline(xs, ys, x):
     spline_rows = []
     spline, pieces = cubic_spline(xs, ys, trace=lambda *row: spline_rows.append(row))
-    i = min(bisect_right(xs, x) - 1, len(xs) - 2)
+    n = len(xs) - 1
+    i = min(bisect_right(xs, x) - 1, n - 1)
     left, right = xs[i:i+2]
-    print("\nКубический сплайн")
-    print("В узлах совпадают значения соседних кубиков, их первые и вторые производные.")
-    print("Для i = 1, ..., n-1 решаем систему из формулы (25):")
-    print("h_i*c_(i-1) + 2*(h_i+h_(i+1))*c_i + h_(i+1)*c_(i+1)")
-    print("    = 6*((y_(i+1)-y_i)/h_(i+1) - (y_i-y_(i-1))/h_i).")
-    print("Краевые условия: c_0 = c_n = 0.")
-    print("Шаги h_i:", formatted(b - a for a, b in zip(xs, xs[1:])))
-    if spline_rows:
-        print_matrix([[str(i), *(f"{v:.9g}" for v in values)] for i, *values in spline_rows],
-                     headers=["i", "при c_(i-1)", "при c_i", "при c_(i+1)", "Правая часть"],
-                     bars=(4,))
     c_values = [0, *(2 * piece[2] for piece in pieces)]
-    print("Решение для c_0, ..., c_n:", formatted(c_values))
-    print("Восстанавливаем a_i = y_i, d_i = (c_i-c_(i-1))/h_i и b_i по значению сплайна в левом узле.")
-    print("b_i = (y_i-y_(i-1))/h_i + c_i*h_i/2 - d_i*h_i^2/6.")
-    print_matrix([[f"[{xs[j]:g}; {xs[j+1]:g}]", *(f"{v:.9g}" for v in (a, b, 2*c, 6*d))]
+
+    print("\n1. Находим вторые производные в узлах")
+    print(f"   На концах c_0 = c_{n} = 0 (натуральный сплайн).")
+    if spline_rows:
+        h1, h2 = xs[1] - xs[0], xs[2] - xs[1]
+        print(f"   Первые два шага: h_1 = {h1:.8g}, h_2 = {h2:.8g}.")
+        print(f"   Правая часть первой строки: 6 * (({ys[2]:g} - ({ys[1]:g})) / {h2:.8g}"
+              f" - ({ys[1]:g} - ({ys[0]:g})) / {h1:.8g}) = {spline_rows[0][-1]:.8g}.")
+        print("   Система (25) обеспечивает гладкий стык соседних кубиков.")
+        rows = []
+        for j, low, main, high, rhs in spline_rows:
+            terms = {j - 1: low, j: main, j + 1: high}
+            if n <= 9:
+                rows.append([*(f"{terms.get(k, 0):.8g}" for k in range(1, n)), f"{rhs:.8g}"])
+            else:
+                lhs = " + ".join(f"{v:.8g}*c_{k}" for k, v in terms.items() if 0 < k < n)
+                print(f"   {lhs} = {rhs:.8g}")
+        if rows:
+            print_matrix(rows, headers=[*(f"c_{j}" for j in range(1, n)), "Правая часть"], bars=(n - 1,))
+        print("   После решения:", ", ".join(f"c_{j} = {v:.8g}" for j, v in enumerate(c_values[1:-1], 1)))
+    else:
+        print("   Внутренних узлов нет, поэтому остаются только два нулевых значения c.")
+
+    print("\n2. Строим свой кубик на каждом отрезке")
+    print("   S_i(x) = a_i + b_i*t + c_i*t^2/2 + d_i*t^3/6, где t = x - правый узел.")
+    print("   a_i берём из таблицы y, c_i — из системы. d_i — разность соседних c, делённая на длину отрезка.")
+    print("   b_i находим из условия, что кубик проходит через левый узел.")
+    print_matrix([[f"[{xs[j]:g}; {xs[j+1]:g}]", *(f"{v:.8g}" for v in (a, b, 2*c, 6*d))]
                   for j, (a, b, c, d) in enumerate(pieces)],
-                 headers=["Отрезок", "a_i", "b_i", "c_i", "d_i"])
+                 headers=["Отрезок", "a_i", "b_i", "c_i", "d_i"], bars=(1,))
+
+    print(f"\n3. Подставляем x = {x:g}")
     a, b, c_half, d_sixth = pieces[i]
-    print(f"На [{left:g}; {right:g}] берём t = x - ({right:g}).")
-    print(f"S_i(x) = {a:.9g} + ({b:.9g})*t + ({2*c_half:.9g})*t^2/2 + ({6*d_sixth:.9g})*t^3/6.")
     t = x - right
-    print(f"t = {x:g} - ({right:g}) = {t:.9g}.")
-    terms = (a, b * t, c_half * t**2, d_sixth * t**3)
-    print(f"S_i({x:g}) = " + " + ".join(f"({v:.9g})" for v in terms) + f" = {spline(x):.10g}")
+    print(f"   {x:g} лежит на [{left:g}; {right:g}]. Берём строку этого отрезка.")
+    print(f"   t = {x:g} - ({right:g}) = {t:.8g}.")
+    print(f"   S({x:g}) = {a:.8g} + ({b:.8g})*({t:.8g})")
+    print(f"          + ({2*c_half:.8g})*({t:.8g})^2/2 + ({6*d_sixth:.8g})*({t:.8g})^3/6.")
+    print(f"   Ответ: S({x:g}) = {spline(x):.10g}.")
 
 
 def show_least_squares(xs, ys, x, *, custom):
