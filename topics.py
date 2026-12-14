@@ -32,36 +32,57 @@ def system(custom):
             raise ValueError("Нужно хотя бы одно уравнение.")
         variables = tuple(f"x{i + 1}" for i in range(n))
         print("Переменные:", ", ".join(variables))
-        functions = [expression(input(f"F{i + 1} = "), variables) for i in range(n)]
-        jacobian = [[expression(input(f"∂F{i + 1}/∂{name} = "), variables) for name in variables]
-                    for i in range(n)]
+        formulas = [input(f"F{i + 1} = ").strip() for i in range(n)]
+        partials = [[input(f"dF{i + 1}/d{name} = ").strip() for name in variables] for i in range(n)]
         start = vector(input("Начальное приближение: "), n)
     else:
-        print("F1 = x1^2 + x2^2 - 5, F2 = x1 - x2 - 1, x0 = (1.5, 0.5)")
         variables = ("x1", "x2")
-        functions = [expression("x1^2+x2^2-5", variables), expression("x1-x2-1", variables)]
-        jacobian = [[expression(term, variables) for term in row] for row in (("2*x1", "2*x2"), ("1", "-1"))]
+        formulas = ["x1^2 + x2^2 - 5", "x1 - x2 - 1"]
+        partials = [["2*x1", "2*x2"], ["1", "-1"]]
         start = [1.5, 0.5]
+    functions = [expression(formula, variables) for formula in formulas]
+    jacobian = [[expression(term, variables) for term in row] for row in partials]
     eps, steps = settings(custom)
-    print(f"Начальное приближение x^0 = ({formatted(start)})")
-    print(f"Остановка: max(abs(x_i^(n+1) - x_i^n)) <= {eps:g}. Предел шагов: {steps}.")
-    print("Решаем sum_j((df_i/dx_j)(x^n) * Delta_x_j) = -f_i(x^n). Затем x^(n+1) = x^n + Delta_x.")
+
+    print("Исходная система")
+    for i, formula in enumerate(formulas, 1):
+        print(f"  F{i} = {formula} = 0")
+    print(f"Начальное приближение: ({formatted(start)}).")
+    print(f"Допуск: {eps:g}. Останавливаемся, когда наибольшая поправка по модулю <= допуску.")
+
+    summary = []
 
     def trace(step, x, matrix, values, delta, updated):
-        print(f"\nШаг {step}. x = ({formatted(x)})")
-        print(f"f_i(x^n) = ({formatted(values)})")
-        print("СЛАУ для Delta_x: частные производные слева, -f_i(x^n) справа.")
-        rows = [[f"{value:.9g}" for value in (*row, -rhs)] for row, rhs in zip(matrix, values)]
-        print_matrix(rows, bars=(len(x),))
-        print(f"Delta_x = ({formatted(delta)}); x^(n+1) = ({formatted(updated)})")
-        print(f"max(abs(x_i^(n+1) - x_i^n)) = {max(map(abs, delta)):.9g}")
+        correction = max(map(abs, delta))
+        summary.append([str(step), *(f"{v:.13g}" for v in updated), f"{correction:.9g}"])
+        if step != 1:
+            return
 
-    answer, history = newton_system(functions, jacobian, start, eps, steps, trace=trace)
-    if not history:
+        print("\nПервый шаг")
+        print(f"1. Подставляем ({formatted(x)}) в функции. F = ({formatted(values)}).")
+        print("2. Выписываем частные производные. Строка соответствует функции, столбец — переменной.")
+        print_matrix(partials, headers=[f"d/d{name}" for name in variables])
+        print(f"3. Подставляем ({formatted(x)}) в производные. Справа записываем -F.")
+        rows = [[f"{(v or 0):.9g}" for v in (*row, -f_value)] for row, f_value in zip(matrix, values)]
+        print_matrix(rows, headers=[f"d{name}" for name in variables] + ["-F"], bars=(len(x),))
+        print(f"   Решение системы даёт поправки: ({formatted(delta)}).")
+        print(f"4. Прибавляем их: ({formatted(x)}) + ({formatted(delta)}) = ({formatted(updated)}).")
+
+    try:
+        answer, history = newton_system(functions, jacobian, start, eps, steps, trace=trace)
+    finally:
+        if summary:
+            print("\nИтерации. В таблице приближения после шага, числа округлены для вывода.")
+            print_matrix(summary, headers=["Шаг", *variables, "Макс. |поправка|"], bars=(len(variables) + 1,))
+
+    if history and history[-1] <= eps:
+        print(f"Остановка на шаге {len(history)}: {history[-1]:.9g} <= {eps:g}.")
+    elif history:
+        print(f"Остановка после шага {len(history)}: все F_i равны нулю.")
+    else:
         print("Начальное приближение уже удовлетворяет системе.")
-    print("Решение:", ", ".join(f"{name} = {value:.12g}" for name, value in zip(variables, answer)))
-    print(f"Итераций: {len(history)}. Макс. изменение координат: {history[-1] if history else 0:.3g}")
-    print("Проверка подстановкой: f_i(x) = (" + formatted(f(*answer) for f in functions) + ")")
+    print("Ответ:", ", ".join(f"{name} = {v:.13g}" for name, v in zip(variables, answer)))
+    print("Проверка подстановкой: F = (" + formatted(f(*answer) for f in functions) + ").")
 
 
 def scalar(custom):
