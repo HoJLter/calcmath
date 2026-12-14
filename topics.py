@@ -232,13 +232,22 @@ def show_linear_interpolation(xs, ys, x):
     linear, lines = linear_interpolation(xs, ys)
     i = min(bisect_right(xs, x) - 1, len(xs) - 2)
     left, right = xs[i:i+2]
-    print("\nКусочно-линейная интерполяция")
-    print(f"Берём отрезок [x{i}; x{i+1}] = [{left:g}; {right:g}], поскольку {left:g} <= {x:g} <= {right:g}.")
-    print(f"Наклон = ({ys[i+1]:g} - ({ys[i]:g})) / ({right:g} - ({left:g})) = {lines[i][1]:.9g}.")
-    k_i = lines[i][1]
-    b_i = ys[i] - k_i * left
-    print(f"S_i(x) = k_i * x + b_i; b_i = y_(i-1) - k_i * x_(i-1) = {b_i:.9g}.")
-    print(f"S_i({x:g}) = ({k_i:.9g}) * {x:g} + ({b_i:.9g}) = {linear(x):.10g}")
+    y_left, y_right = ys[i:i+2]
+    k = lines[i][1]
+    b = y_left - k * left
+
+    print("\n1. Выбираем два соседних узла")
+    print(f"   {left:g} <= {x:g} <= {right:g}, поэтому берём [{left:g}; {right:g}].")
+    print(f"   Левый узел: ({left:g}; {y_left:g}). Правый узел: ({right:g}; {y_right:g}).")
+
+    print("\n2. Составляем уравнение прямой S(x) = k * x + b")
+    print("   Наклон — изменение y, делённое на изменение x.")
+    print(f"   k = ({y_right:g} - ({y_left:g})) / ({right:g} - ({left:g})) = {k:.9g}.")
+    print(f"   Из условия S({left:g}) = {y_left:g} получаем b = {y_left:g} - ({k:.9g}) * ({left:g}) = {b:.9g}.")
+    print(f"   На выбранном отрезке S(x) = ({k:.9g}) * x + ({b:.9g}).")
+
+    print(f"\n3. Подставляем x = {x:g}")
+    print(f"   S({x:g}) = ({k:.9g}) * ({x:g}) + ({b:.9g}) = {linear(x):.10g}.")
 
 
 def show_cubic_spline(xs, ys, x):
