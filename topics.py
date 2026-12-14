@@ -182,7 +182,7 @@ def scalar(custom, *, use_newton=False):
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
 
 
-def approximate(custom):
+def approximate(custom, *, method=None):
     if custom:
         xs = vector(input("Узлы x через пробел: "))
         ys = vector(input("Значения y через пробел: "), len(xs))
@@ -192,22 +192,24 @@ def approximate(custom):
     x = number(input("Точка вычисления x: ")) if custom else 1.2
     if not xs[0] <= x <= xs[-1]:
         raise ValueError("Точка вычисления должна лежать в пределах узлов.")
-    basis = input("Функции phi для МНК через ; [Enter — 1; x; x^2]: ").strip() if custom else ""
-    formulas = [part.strip() for part in (basis or "1; x; x^2").split(";")]
-    if not basis and len(xs) == 2:
-        formulas = formulas[:2]
-    functions = [expression(formula) for formula in formulas]
-    differences = []
-    newton, divided = newton_polynomial(xs, ys, trace=lambda k, row: differences.append((k, row)))
-    linear, lines = linear_interpolation(xs, ys)
-    spline_rows = []
-    spline, pieces = cubic_spline(xs, ys, trace=lambda *row: spline_rows.append(row))
-    basis_values = []
-    fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions, trace=basis_values.extend)
     print("Условие: вычислить значения в точке x =", f"{x:g}")
     print_matrix([[f"{i}", f"{node:.9g}", f"{value:.9g}"] for i, (node, value) in enumerate(zip(xs, ys))],
                  headers=["i", "x_i", "y_i"])
-    print("\n1. Интерполяционный многочлен Ньютона для неравноотстоящих узлов")
+    if method is None:
+        show_newton_polynomial(xs, ys, x)
+        show_linear_interpolation(xs, ys, x)
+        show_cubic_spline(xs, ys, x)
+        show_least_squares(xs, ys, x, custom=custom)
+    elif method is show_least_squares:
+        method(xs, ys, x, custom=custom)
+    else:
+        method(xs, ys, x)
+
+
+def show_newton_polynomial(xs, ys, x):
+    differences = []
+    newton, divided = newton_polynomial(xs, ys, trace=lambda k, row: differences.append((k, row)))
+    print("\nИнтерполяционный многочлен Ньютона для неравноотстоящих узлов")
     print("f[x_i,...,x_j] = (f[x_(i+1),...,x_j] - f[x_i,...,x_(j-1)]) / (x_j - x_i).")
     print(f"Первая разность: ({ys[1]:g} - ({ys[0]:g})) / ({xs[1]:g} - ({xs[0]:g})) = {divided[1]:.9g}")
     columns = [ys, *(row for _, row in differences)]
@@ -225,9 +227,12 @@ def approximate(custom):
     products = [c * prod(x - node for node in xs[:k]) for k, c in enumerate(divided)]
     print(f"P({x:g}) = " + " + ".join(f"({v:.9g})" for v in products) + f" = {newton(x):.10g}")
 
+
+def show_linear_interpolation(xs, ys, x):
+    linear, lines = linear_interpolation(xs, ys)
     i = min(bisect_right(xs, x) - 1, len(xs) - 2)
     left, right = xs[i:i+2]
-    print("\n2. Кусочно-линейная интерполяция")
+    print("\nКусочно-линейная интерполяция")
     print(f"Берём отрезок [x{i}; x{i+1}] = [{left:g}; {right:g}], поскольку {left:g} <= {x:g} <= {right:g}.")
     print(f"Наклон = ({ys[i+1]:g} - ({ys[i]:g})) / ({right:g} - ({left:g})) = {lines[i][1]:.9g}.")
     k_i = lines[i][1]
@@ -235,7 +240,13 @@ def approximate(custom):
     print(f"S_i(x) = k_i * x + b_i; b_i = y_(i-1) - k_i * x_(i-1) = {b_i:.9g}.")
     print(f"S_i({x:g}) = ({k_i:.9g}) * {x:g} + ({b_i:.9g}) = {linear(x):.10g}")
 
-    print("\n3. Кубический сплайн")
+
+def show_cubic_spline(xs, ys, x):
+    spline_rows = []
+    spline, pieces = cubic_spline(xs, ys, trace=lambda *row: spline_rows.append(row))
+    i = min(bisect_right(xs, x) - 1, len(xs) - 2)
+    left, right = xs[i:i+2]
+    print("\nКубический сплайн")
     print("В узлах совпадают значения соседних кубиков, их первые и вторые производные.")
     print("Для i = 1, ..., n-1 решаем систему из формулы (25):")
     print("h_i*c_(i-1) + 2*(h_i+h_(i+1))*c_i + h_(i+1)*c_(i+1)")
@@ -261,7 +272,16 @@ def approximate(custom):
     terms = (a, b * t, c_half * t**2, d_sixth * t**3)
     print(f"S_i({x:g}) = " + " + ".join(f"({v:.9g})" for v in terms) + f" = {spline(x):.10g}")
 
-    print("\n4. Метод наименьших квадратов")
+
+def show_least_squares(xs, ys, x, *, custom):
+    basis = input("Функции phi для МНК через ; [Enter — 1; x; x^2]: ").strip() if custom else ""
+    formulas = [part.strip() for part in (basis or "1; x; x^2").split(";")]
+    if not basis and len(xs) == 2:
+        formulas = formulas[:2]
+    functions = [expression(formula) for formula in formulas]
+    basis_values = []
+    fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions, trace=basis_values.extend)
+    print("\nМетод наименьших квадратов")
     print("phi(x) = sum_j(a_j * phi_j(x)); минимизируем S = sum_i((phi(x_i) - y_i)^2).")
     print("Значения выбранных функций phi_j в узлах.")
     print_matrix([[f"{node:.9g}", *(f"{v:.9g}" for v in row)] for node, row in zip(xs, zip(*basis_values))],
@@ -280,7 +300,7 @@ def approximate(custom):
     print(f"Сумма квадратов S = {fsum(v**2 for v in errors):.9g}.")
 
 
-def quadratures(custom):
+def quadratures(custom, *, method=None):
     formula = input("f(x) = ") if custom else "exp(x)"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (0.0, 1.0)
@@ -294,8 +314,8 @@ def quadratures(custom):
         print(f"Выбираем h по условию (18): оценка на [x_(i-1); x_i] <= {eps:g} * h_i / (b - a).")
     print("I_(h/2),i считаем на двух половинах частичного отрезка.")
     midpoint_rule, trapezoid_rule, _ = RULES
-    formulas = ("h * f(x_mid)", "h * (f(a_i) + f(b_i)) / 2",
-                "h * (f(a_i) + 4*f(x_mid) + f(b_i)) / 6")
+    formulas = dict(zip(RULES, ("h * f(x_mid)", "h * (f(a_i) + f(b_i)) / 2",
+                                "h * (f(a_i) + 4*f(x_mid) + f(b_i)) / 6")))
 
     def substitution(method, left, right):
         h = right - left
@@ -306,22 +326,23 @@ def quadratures(custom):
             return f"{h:.9g} * ({middle:.9g})"
         return f"{h:.9g} * ({f(left):.9g} + 4 * ({middle:.9g}) + {f(right):.9g}) / 6"
 
-    for method, rule_formula in zip(RULES, formulas):
+    for rule in RULES if method is None else (method,):
+        rule_formula = formulas[rule]
         if eps is None:
-            value, error, panels = integrate(f, a, b, n, method)
+            value, error, panels = integrate(f, a, b, n, rule)
         else:
-            value, error, panels = integrate_to_tolerance(f, a, b, eps, method)
-        print(f"\n{method}: n = {len(panels)}, h = {(b - a) / len(panels):.9g}.")
+            value, error, panels = integrate_to_tolerance(f, a, b, eps, rule)
+        print(f"\n{rule}: n = {len(panels)}, h = {(b - a) / len(panels):.9g}.")
         coarse = fsum(panel.coarse for panel in panels)
-        _, order = RULES[method]
+        _, order = RULES[rule]
         first = panels[0]
         center = first.left + (first.right - first.left) / 2
         print(f"1. Формула на отрезке [a_i; b_i]: I_h,i = {rule_formula}, x_mid = (a_i + b_i) / 2.")
         print(f"   Первый отрезок [{first.left:g}; {first.right:g}].")
-        print(f"   I_h,1 = {substitution(method, first.left, first.right)} = {first.coarse:.9g}.")
+        print(f"   I_h,1 = {substitution(rule, first.left, first.right)} = {first.coarse:.9g}.")
         print(f"2. Делим этот отрезок в точке {center:.9g} и складываем два результата.")
-        print(f"   I_(h/2),1 = ({substitution(method, first.left, center)})"
-              f" + ({substitution(method, center, first.right)}) = {first.fine:.9g}.")
+        print(f"   I_(h/2),1 = ({substitution(rule, first.left, center)})"
+              f" + ({substitution(rule, center, first.right)}) = {first.fine:.9g}.")
         print(f"3. Оценка Рунге по лекции, m = {order}: abs({first.fine:.9g} - ({first.coarse:.9g}))"
               f" / (2^{order} - 1) = {first.error:.9g}.")
         print("4. Повторяем для остальных отрезков и складываем значения по столбцам.")
@@ -417,6 +438,12 @@ TOPICS = {
     "11": ("Половинное деление с уточнением простой итерацией", scalar),
     "7": ("Половинное деление с уточнением методом Ньютона", partial(scalar, use_newton=True)),
     "8": ("Интерполяция и метод наименьших квадратов", approximate),
+    "3.1": ("Многочлен Ньютона для неравноотстоящих узлов", partial(approximate, method=show_newton_polynomial)),
+    "3.2": ("Кусочно-линейная интерполяция", partial(approximate, method=show_linear_interpolation)),
+    "3.3": ("Кубический сплайн", partial(approximate, method=show_cubic_spline)),
+    "3.4": ("Метод наименьших квадратов", partial(approximate, method=show_least_squares)),
     "9": ("Интегрирование и оценки Рунге", quadratures),
+    **{f"4.{i}": (f"{rule}. Оценка Рунге", partial(quadratures, method=rule))
+       for i, rule in enumerate(RULES, 1)},
     "10": ("Дифференцирование методом неопределённых коэффициентов", derivative),
 }

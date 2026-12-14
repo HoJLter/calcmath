@@ -35,8 +35,8 @@ METHODS = {**LINEAR_METHODS, **{mode: label for mode, (label, _) in TOPICS.items
 SECTIONS = (
     (1, "Линейные уравнения и системы", ("1", "2", "3", "4", "5")),
     (2, "Нелинейные уравнения и системы", ("6", "11", "7")),
-    (3, "Аппроксимация", ("8",)),
-    (4, "Численное интегрирование", ("9",)),
+    (3, "Аппроксимация", ("3.1", "3.2", "3.3", "3.4")),
+    (4, "Численное интегрирование", ("4.1", "4.2", "4.3")),
     (5, "Численное дифференцирование", ("10",)),
 )
 SECTION_CODES = {
@@ -48,7 +48,7 @@ MODE_BY_CODE = {code: mode for mode, code in SECTION_CODES.items()}
 
 
 def run_method(mode, *, custom):
-    print(f"\n{SECTION_CODES[mode]} {METHODS[mode]}")
+    print(f"\n{SECTION_CODES.get(mode, mode)} {METHODS[mode]}")
     if mode in TOPICS:
         TOPICS[mode][1](custom)
         return
@@ -136,7 +136,7 @@ def main():
 
 if __name__ == "__main__":
     parser = ArgumentParser(description="Численные методы с пошаговым выводом")
-    parser.add_argument("--demo", choices=(*MODE_BY_CODE, *METHODS), metavar="НОМЕР",
+    parser.add_argument("--demo", choices=tuple(dict.fromkeys((*MODE_BY_CODE, *METHODS))), metavar="НОМЕР",
                         help="показать готовый пример по номеру из меню, например 5.1")
     args = parser.parse_args()
     if args.demo is None:
