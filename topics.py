@@ -306,23 +306,60 @@ def show_least_squares(xs, ys, x, *, custom):
     functions = [expression(formula) for formula in formulas]
     basis_values = []
     fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions, trace=basis_values.extend)
-    print("\nМетод наименьших квадратов")
-    print("phi(x) = sum_j(a_j * phi_j(x)); минимизируем S = sum_i((phi(x_i) - y_i)^2).")
-    print("Значения выбранных функций phi_j в узлах.")
-    print_matrix([[f"{node:.9g}", *(f"{v:.9g}" for v in row)] for node, row in zip(xs, zip(*basis_values))],
-                 headers=["x_i", *formulas])
-    print("Из dS/da_j = 0 получаем систему: слева sum_i(phi_j(x_i)*phi_k(x_i)), справа sum_i(y_i*phi_j(x_i)).")
-    print(f"Например, A[0,0] = sum_i(phi_0(x_i)^2) = {matrix[0][0]:.9g}; "
-          f"b[0] = sum_i(y_i*phi_0(x_i)) = {rhs[0]:.9g}.")
+    print("\n1. Выбираем вид приближающей функции")
+    symbols = ["" if formula == "1" else f"*({formula})" for formula in formulas]
+    print("   phi(x) = " + " + ".join(f"a_{j}{symbol}" for j, symbol in enumerate(symbols)))
+    print("   В каждом узле отклонение r_i = phi(x_i) - y_i.")
+    print("   Подбираем коэффициенты так, чтобы сумма квадратов S = sum(r_i^2) была минимальной.")
+
+    print("\n2. Выписываем условия минимума")
+    print("   Для каждого a_j приравниваем производную S по a_j к нулю.")
+    print("   Производная r_i^2 по a_j равна 2 * r_i * phi_j(x_i). Делим уравнение на 2:")
+    for j, formula in enumerate(formulas):
+        at_node = re.sub(r"\bx\b", "x_i", formula)
+        term = "r_i" if formula == "1" else f"r_i * ({at_node})"
+        print(f"   Для a_{j}: sum_i({term}) = 0.")
+
+    print("\n3. Подставляем данные и решаем систему")
+    print("   В каждое условие подставляем r_i = phi(x_i) - y_i.")
+    print("   При a_k собираем сумму произведений phi_j(x_i) * phi_k(x_i), вправо переносим сумму y_i * phi_j(x_i).")
+    print_matrix([[f"{node:.8g}", f"{y:.8g}", *(f"{v:.8g}" for v in row)]
+                  for node, y, row in zip(xs, ys, zip(*basis_values))],
+                 headers=["x_i", "y_i", *formulas], bars=(2,))
+    print("   Например, для первого уравнения:")
+
+    def example_sum(values):
+        pieces = [f"({v:.8g})" for v in values[:6]]
+        if len(values) > 6:
+            pieces.append("...")
+        return " + ".join(pieces)
+
+    first_basis = basis_values[0]
+    for k, column in enumerate(basis_values[:3]):
+        products = [a * b for a, b in zip(first_basis, column)]
+        print(f"   При a_{k}: {example_sum(products)} = {matrix[0][k]:.8g}.")
+    print(f"   Правая часть: {example_sum([y * v for y, v in zip(ys, first_basis)])} = {rhs[0]:.8g}.")
+    first_equation = " + ".join(f"({v:.8g}) * a_{k}" for k, v in enumerate(matrix[0]))
+    print(f"   Первое уравнение: {first_equation} = {rhs[0]:.8g}.")
+    print("   Для остальных строк повторяем расчёт с phi_1, phi_2 и так далее.")
+    print("   Расширенная матрица:")
     print_matrix([[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)],
                  headers=[*(f"a_{j}" for j in range(len(functions))), "b"], bars=(len(functions),))
-    print("Коэффициенты a_j:", formatted(coefficients))
-    terms = [a * phi(x) for a, phi in zip(coefficients, functions)]
-    print(f"phi({x:g}) = " + " + ".join(f"({v:.9g})" for v in terms) + f" = {fit(x):.10g}.")
-    errors = [fit(node) - y for node, y in zip(xs, ys)]
-    print_matrix([[str(i), f"{v:.9g}", f"{v**2:.9g}"] for i, v in enumerate(errors)],
-                 headers=["i", "phi(x_i) - y_i", "(phi(x_i) - y_i)^2"])
-    print(f"Сумма квадратов S = {fsum(v**2 for v in errors):.9g}.")
+    print("   Решение:", ", ".join(f"a_{j} = {a:.9g}" for j, a in enumerate(coefficients)))
+
+    print(f"\n4. Считаем значение в точке x = {x:g}")
+    terms = [f"({a:.9g}){symbol}" for a, symbol in zip(coefficients, symbols)]
+    print("   Полученная функция: phi(x) = " + " + ".join(terms))
+    values_at_x = [f"({a:.9g}) * ({phi(x):.9g})" for a, phi in zip(coefficients, functions)]
+    print(f"   phi({x:g}) = " + " + ".join(values_at_x) + f" = {fit(x):.10g}.")
+
+    print("\n5. Проверяем, насколько кривая близка к исходным точкам")
+    fitted = [fit(node) for node in xs]
+    errors = [p - y for p, y in zip(fitted, ys)]
+    print_matrix([[f"{node:.8g}", f"{y:.8g}", f"{p:.8g}", f"{r:.8g}", f"{r**2:.8g}"]
+                  for node, y, p, r in zip(xs, ys, fitted, errors)],
+                 headers=["x_i", "y_i", "phi(x_i)", "Отклонение r_i", "Квадрат r_i^2"], bars=(3,))
+    print(f"   Сумма квадратов S = {fsum(v**2 for v in errors):.9g}.")
 
 
 def quadratures(custom, *, method=None):
