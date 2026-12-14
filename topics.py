@@ -1,9 +1,12 @@
 """Консольный ввод и демонстрационные задачи."""
 
 import re
-from math import perm
+from bisect import bisect_right
+from math import fsum, perm, prod
 
+from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import coefficient_system, differentiate
+from integration import RULES, integrate, integrate_to_tolerance
 from linear import print_matrix
 from nonlinear import bisect, newton_system, refine_root
 from numerical import expression, finite
@@ -148,6 +151,160 @@ def scalar(custom):
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
 
 
+def approximate(custom):
+    if custom:
+        xs = vector(input("Узлы x через пробел: "))
+        ys = vector(input("Значения y через пробел: "), len(xs))
+        xs, ys = ordered_points(xs, ys)
+    else:
+        xs, ys = [0, 0.7, 1.5, 2.6, 4], [0, 0.8, 1, 0.4, -0.7]
+    x = number(input("Точка вычисления x: ")) if custom else 1.2
+    if not xs[0] <= x <= xs[-1]:
+        raise ValueError("Точка вычисления должна лежать в пределах узлов.")
+    basis = input("Функции phi для МНК через ; [Enter — 1; x; x^2]: ").strip() if custom else ""
+    formulas = [part.strip() for part in (basis or "1; x; x^2").split(";")]
+    if not basis and len(xs) == 2:
+        formulas = formulas[:2]
+    functions = [expression(formula) for formula in formulas]
+    differences = []
+    newton, divided = newton_polynomial(xs, ys, trace=lambda k, row: differences.append((k, row)))
+    linear, lines = linear_interpolation(xs, ys)
+    spline_rows = []
+    spline, pieces = cubic_spline(xs, ys, trace=lambda *row: spline_rows.append(row))
+    basis_values = []
+    fit, coefficients, matrix, rhs = least_squares_basis(xs, ys, functions, trace=basis_values.extend)
+    print("Условие: вычислить значения в точке x =", f"{x:g}")
+    print_matrix([[f"{i}", f"{node:.9g}", f"{value:.9g}"] for i, (node, value) in enumerate(zip(xs, ys))],
+                 headers=["i", "x_i", "y_i"])
+    print("\n1. Интерполяционный многочлен Ньютона для неравноотстоящих узлов")
+    print("f[x_i,...,x_j] = (f[x_(i+1),...,x_j] - f[x_i,...,x_(j-1)]) / (x_j - x_i).")
+    print(f"Первая разность: ({ys[1]:g} - ({ys[0]:g})) / ({xs[1]:g} - ({xs[0]:g})) = {divided[1]:.9g}")
+    columns = [ys, *(row for _, row in differences)]
+    print("Таблица разделённых разностей. Коэффициенты многочлена — в первой строке.")
+    print_matrix([[str(i), f"{node:.9g}", *(f"{col[i]:.9g}" if i < len(col) else "" for col in columns)]
+                  for i, node in enumerate(xs)],
+                 headers=["i", "x_i", "f[x_i]", *(f"Порядок {k}" for k, _ in differences)])
+    if len(xs) > 2:
+        first = columns[1]
+        print(f"Разность 2-го порядка: ({first[1]:.9g} - ({first[0]:.9g})) / "
+              f"({xs[2]:g} - ({xs[0]:g})) = {divided[2]:.9g}.")
+    terms = [f"({c:.9g})" + "".join(f" * (x - ({node:g}))" for node in xs[:k])
+             for k, c in enumerate(divided)]
+    print("P(x) = " + "\n     + ".join(terms))
+    products = [c * prod(x - node for node in xs[:k]) for k, c in enumerate(divided)]
+    print(f"P({x:g}) = " + " + ".join(f"({v:.9g})" for v in products) + f" = {newton(x):.10g}")
+
+    i = min(bisect_right(xs, x) - 1, len(xs) - 2)
+    left, right = xs[i:i+2]
+    print("\n2. Кусочно-линейная интерполяция")
+    print(f"Берём отрезок [x{i}; x{i+1}] = [{left:g}; {right:g}], поскольку {left:g} <= {x:g} <= {right:g}.")
+    print(f"Наклон = ({ys[i+1]:g} - ({ys[i]:g})) / ({right:g} - ({left:g})) = {lines[i][1]:.9g}.")
+    k_i = lines[i][1]
+    b_i = ys[i] - k_i * left
+    print(f"S_i(x) = k_i * x + b_i; b_i = y_(i-1) - k_i * x_(i-1) = {b_i:.9g}.")
+    print(f"S_i({x:g}) = ({k_i:.9g}) * {x:g} + ({b_i:.9g}) = {linear(x):.10g}")
+
+    print("\n3. Кубический сплайн")
+    print("В узлах совпадают значения соседних кубиков, их первые и вторые производные.")
+    print("Для i = 1, ..., n-1 решаем систему из формулы (25):")
+    print("h_i*c_(i-1) + 2*(h_i+h_(i+1))*c_i + h_(i+1)*c_(i+1)")
+    print("    = 6*((y_(i+1)-y_i)/h_(i+1) - (y_i-y_(i-1))/h_i).")
+    print("Краевые условия: c_0 = c_n = 0.")
+    print("Шаги h_i:", formatted(b - a for a, b in zip(xs, xs[1:])))
+    if spline_rows:
+        print_matrix([[str(i), *(f"{v:.9g}" for v in values)] for i, *values in spline_rows],
+                     headers=["i", "при c_(i-1)", "при c_i", "при c_(i+1)", "Правая часть"],
+                     bars=(4,))
+    c_values = [0, *(2 * piece[2] for piece in pieces)]
+    print("Решение для c_0, ..., c_n:", formatted(c_values))
+    print("Восстанавливаем a_i = y_i, d_i = (c_i-c_(i-1))/h_i и b_i по значению сплайна в левом узле.")
+    print("b_i = (y_i-y_(i-1))/h_i + c_i*h_i/2 - d_i*h_i^2/6.")
+    print_matrix([[f"[{xs[j]:g}; {xs[j+1]:g}]", *(f"{v:.9g}" for v in (a, b, 2*c, 6*d))]
+                  for j, (a, b, c, d) in enumerate(pieces)],
+                 headers=["Отрезок", "a_i", "b_i", "c_i", "d_i"])
+    a, b, c_half, d_sixth = pieces[i]
+    print(f"На [{left:g}; {right:g}] берём t = x - ({right:g}).")
+    print(f"S_i(x) = {a:.9g} + ({b:.9g})*t + ({2*c_half:.9g})*t^2/2 + ({6*d_sixth:.9g})*t^3/6.")
+    t = x - right
+    print(f"t = {x:g} - ({right:g}) = {t:.9g}.")
+    terms = (a, b * t, c_half * t**2, d_sixth * t**3)
+    print(f"S_i({x:g}) = " + " + ".join(f"({v:.9g})" for v in terms) + f" = {spline(x):.10g}")
+
+    print("\n4. Метод наименьших квадратов")
+    print("phi(x) = sum_j(a_j * phi_j(x)); минимизируем S = sum_i((phi(x_i) - y_i)^2).")
+    print("Значения выбранных функций phi_j в узлах.")
+    print_matrix([[f"{node:.9g}", *(f"{v:.9g}" for v in row)] for node, row in zip(xs, zip(*basis_values))],
+                 headers=["x_i", *formulas])
+    print("Из dS/da_j = 0 получаем систему: слева sum_i(phi_j(x_i)*phi_k(x_i)), справа sum_i(y_i*phi_j(x_i)).")
+    print(f"Например, A[0,0] = sum_i(phi_0(x_i)^2) = {matrix[0][0]:.9g}; "
+          f"b[0] = sum_i(y_i*phi_0(x_i)) = {rhs[0]:.9g}.")
+    print_matrix([[f"{v:.9g}" for v in (*row, target)] for row, target in zip(matrix, rhs)],
+                 headers=[*(f"a_{j}" for j in range(len(functions))), "b"], bars=(len(functions),))
+    print("Коэффициенты a_j:", formatted(coefficients))
+    terms = [a * phi(x) for a, phi in zip(coefficients, functions)]
+    print(f"phi({x:g}) = " + " + ".join(f"({v:.9g})" for v in terms) + f" = {fit(x):.10g}.")
+    errors = [fit(node) - y for node, y in zip(xs, ys)]
+    print_matrix([[str(i), f"{v:.9g}", f"{v**2:.9g}"] for i, v in enumerate(errors)],
+                 headers=["i", "phi(x_i) - y_i", "(phi(x_i) - y_i)^2"])
+    print(f"Сумма квадратов S = {fsum(v**2 for v in errors):.9g}.")
+
+
+def quadratures(custom):
+    formula = input("f(x) = ") if custom else "exp(x)"
+    f = expression(formula)
+    a, b = vector(input("Границы a b: "), 2) if custom else (0.0, 1.0)
+    partition = input("Число частичных отрезков или eps=0.001: ").strip() if custom else "4"
+    eps = number(partition.split("=", 1)[1]) if partition.startswith("eps=") else None
+    n = int(partition) if eps is None else None
+    if n is not None and not 1 <= n <= 10000:
+        raise ValueError("Введите от 1 до 10000 частичных отрезков.")
+    print(f"f(x) = {formula}, [{a:g}; {b:g}]")
+    if eps is not None:
+        print(f"Выбираем h по условию (18): оценка на [x_(i-1); x_i] <= {eps:g} * h_i / (b - a).")
+    print("I_(h/2),i считаем на двух половинах частичного отрезка.")
+    midpoint_rule, trapezoid_rule, _ = RULES
+    formulas = ("h * f(x_mid)", "h * (f(a_i) + f(b_i)) / 2",
+                "h * (f(a_i) + 4*f(x_mid) + f(b_i)) / 6")
+
+    def substitution(method, left, right):
+        h = right - left
+        if method == trapezoid_rule:
+            return f"{h:.9g} * ({f(left):.9g} + {f(right):.9g}) / 2"
+        middle = f(left + h / 2)
+        if method == midpoint_rule:
+            return f"{h:.9g} * ({middle:.9g})"
+        return f"{h:.9g} * ({f(left):.9g} + 4 * ({middle:.9g}) + {f(right):.9g}) / 6"
+
+    for method, rule_formula in zip(RULES, formulas):
+        if eps is None:
+            value, error, panels = integrate(f, a, b, n, method)
+        else:
+            value, error, panels = integrate_to_tolerance(f, a, b, eps, method)
+        print(f"\n{method}: n = {len(panels)}, h = {(b - a) / len(panels):.9g}.")
+        coarse = fsum(panel.coarse for panel in panels)
+        _, order = RULES[method]
+        first = panels[0]
+        center = first.left + (first.right - first.left) / 2
+        print(f"1. Формула на отрезке [a_i; b_i]: I_h,i = {rule_formula}, x_mid = (a_i + b_i) / 2.")
+        print(f"   Первый отрезок [{first.left:g}; {first.right:g}].")
+        print(f"   I_h,1 = {substitution(method, first.left, first.right)} = {first.coarse:.9g}.")
+        print(f"2. Делим этот отрезок в точке {center:.9g} и складываем два результата.")
+        print(f"   I_(h/2),1 = ({substitution(method, first.left, center)})"
+              f" + ({substitution(method, center, first.right)}) = {first.fine:.9g}.")
+        print(f"3. Оценка Рунге по лекции, m = {order}: abs({first.fine:.9g} - ({first.coarse:.9g}))"
+              f" / (2^{order} - 1) = {first.error:.9g}.")
+        print("4. Повторяем для остальных отрезков и складываем значения по столбцам.")
+        print(f"I_h = {coarse:.11g}, I_(h/2) = {value:.11g}, сумма оценок = {error:.4g}")
+        print("  Отрезок                   I_h,i        I_(h/2),i   Оценка")
+        for i, panel in enumerate(panels):
+            if 8 <= i < len(panels) - 1:
+                if i == 8:
+                    print(f"  ... ещё {len(panels) - 9} отрезков ...")
+                continue
+            interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
+            print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
+
+
 def formatted(values):
     return ", ".join(f"{value:.9g}" for value in values)
 
@@ -227,5 +384,7 @@ def derivative(custom):
 TOPICS = {
     "6": ("Ньютон для системы нелинейных уравнений", system),
     "11": ("Половинное деление с уточнением простой итерацией", scalar),
+    "8": ("Интерполяция и метод наименьших квадратов", approximate),
+    "9": ("Интегрирование и оценки Рунге", quadratures),
     "10": ("Дифференцирование методом неопределённых коэффициентов", derivative),
 }
