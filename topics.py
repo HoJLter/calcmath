@@ -312,49 +312,79 @@ def quadratures(custom, *, method=None):
     print(f"f(x) = {formula}, [{a:g}; {b:g}]")
     if eps is not None:
         print(f"Выбираем h по условию (18): оценка на [x_(i-1); x_i] <= {eps:g} * h_i / (b - a).")
-    print("I_(h/2),i считаем на двух половинах частичного отрезка.")
     midpoint_rule, trapezoid_rule, _ = RULES
-    formulas = dict(zip(RULES, ("h * f(x_mid)", "h * (f(a_i) + f(b_i)) / 2",
-                                "h * (f(a_i) + 4*f(x_mid) + f(b_i)) / 6")))
+    formulas = dict(zip(RULES, ("h * f(c)",
+                                "h * (f(левый край) + f(правый край)) / 2",
+                                "h * (f(левый край) + 4 * f(c) + f(правый край)) / 6")))
 
-    def substitution(method, left, right):
+    def show_interval(rule, label, left, right):
         h = right - left
-        if method == trapezoid_rule:
-            return f"{h:.9g} * ({f(left):.9g} + {f(right):.9g}) / 2"
-        middle = f(left + h / 2)
-        if method == midpoint_rule:
-            return f"{h:.9g} * ({middle:.9g})"
-        return f"{h:.9g} * ({f(left):.9g} + 4 * ({middle:.9g}) + {f(right):.9g}) / 6"
+        center = left + h / 2
+        if rule == midpoint_rule:
+            nodes = (center,)
+        elif rule == trapezoid_rule:
+            nodes = (left, right)
+        else:
+            nodes = (left, center, right)
+
+        samples = {x: f(x) for x in nodes}
+        print(f"   {label} [{left:.9g}; {right:.9g}], ширина = {h:.9g}")
+        print("   " + ", ".join(f"f({x:.9g}) = {samples[x]:.9g}" for x in nodes))
+        if rule == midpoint_rule:
+            formula = f"{h:.9g} * ({samples[center]:.9g})"
+        elif rule == trapezoid_rule:
+            formula = f"{h:.9g} * ({samples[left]:.9g} + {samples[right]:.9g}) / 2"
+        else:
+            formula = f"{h:.9g} * ({samples[left]:.9g} + 4 * ({samples[center]:.9g}) + {samples[right]:.9g}) / 6"
+        quadrature, _ = RULES[rule]
+        result = quadrature(samples.__getitem__, left, right)
+        print(f"   {formula} = {result:.9g}")
+        return result
 
     for rule in RULES if method is None else (method,):
-        rule_formula = formulas[rule]
         if eps is None:
             value, error, panels = integrate(f, a, b, n, rule)
         else:
             value, error, panels = integrate_to_tolerance(f, a, b, eps, rule)
-        print(f"\n{rule}: n = {len(panels)}, h = {(b - a) / len(panels):.9g}.")
+        if method is None:
+            print(f"\n{rule}")
+        print(f"Отрезок [{a:g}; {b:g}]. Число частей: {len(panels)}. Шаг h = {(b - a) / len(panels):.9g}.")
+        print(f"Формула на одном отрезке: {formulas[rule]}.")
+        if rule != trapezoid_rule:
+            print("c — середина отрезка.")
         coarse = fsum(panel.coarse for panel in panels)
         _, order = RULES[rule]
         first = panels[0]
         center = first.left + (first.right - first.left) / 2
-        print(f"1. Формула на отрезке [a_i; b_i]: I_h,i = {rule_formula}, x_mid = (a_i + b_i) / 2.")
-        print(f"   Первый отрезок [{first.left:g}; {first.right:g}].")
-        print(f"   I_h,1 = {substitution(rule, first.left, first.right)} = {first.coarse:.9g}.")
-        print(f"2. Делим этот отрезок в точке {center:.9g} и складываем два результата.")
-        print(f"   I_(h/2),1 = ({substitution(rule, first.left, center)})"
-              f" + ({substitution(rule, center, first.right)}) = {first.fine:.9g}.")
-        print(f"3. Оценка Рунге по лекции, m = {order}: abs({first.fine:.9g} - ({first.coarse:.9g}))"
-              f" / (2^{order} - 1) = {first.error:.9g}.")
-        print("4. Повторяем для остальных отрезков и складываем значения по столбцам.")
-        print(f"I_h = {coarse:.11g}, I_(h/2) = {value:.11g}, сумма оценок = {error:.4g}")
-        print("  Отрезок                   I_h,i        I_(h/2),i   Оценка")
+
+        print("\n1. Считаем на первом отрезке целиком (шаг h)")
+        show_interval(rule, "Весь отрезок", first.left, first.right)
+
+        print(f"\n2. Делим его в точке {center:.9g} (шаг h/2)")
+        left_result = show_interval(rule, "Левая половина", first.left, center)
+        right_result = show_interval(rule, "Правая половина", center, first.right)
+        print(f"   Складываем: {left_result:.9g} + {right_result:.9g} = {first.fine:.9g}.")
+
+        print("\n3. Оцениваем погрешность на первом отрезке по формуле Рунге")
+        print(f"   Разность по модулю = abs({first.fine:.9g} - ({first.coarse:.9g})) = {abs(first.fine - first.coarse):.9g}.")
+        print(f"   По лекции m = {order}, делим на 2^{order} - 1 = {2**order - 1}.")
+        print(f"   Оценка Рунге = {first.error:.9g}.")
+
+        print("\n4. Повторяем расчёт для каждого отрезка")
+        rows = []
         for i, panel in enumerate(panels):
             if 8 <= i < len(panels) - 1:
                 if i == 8:
-                    print(f"  ... ещё {len(panels) - 9} отрезков ...")
+                    rows.append([f"... ещё {len(panels) - 9} ...", "", "", ""])
                 continue
             interval = f"[{panel.left:.6g}; {panel.right:.6g}]"
-            print(f"  {interval:23s} {panel.coarse:12.6g} {panel.fine:12.6g} {panel.error:11.4g}")
+            rows.append([interval, f"{panel.coarse:.9g}", f"{panel.fine:.9g}", f"{panel.error:.6g}"])
+        print_matrix(rows, headers=["Отрезок", "При шаге h", "При шаге h/2", "Оценка Рунге"], bars=(1, 2, 3))
+
+        print("\nИтог по всем отрезкам")
+        print(f"   Интеграл при h   ≈ {coarse:.11g}")
+        print(f"   Интеграл при h/2 ≈ {value:.11g}")
+        print(f"   Сумма оценок Рунге = {error:.6g}")
 
 
 def formatted(values):
