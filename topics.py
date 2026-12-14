@@ -1,5 +1,6 @@
 """Консольный ввод и демонстрационные задачи."""
 
+import re
 from math import perm
 
 from differentiation import coefficient_system, differentiate
@@ -50,23 +51,45 @@ def system(custom):
     print(f"Начальное приближение: ({formatted(start)}).")
     print(f"Допуск: {eps:g}. Останавливаемся, когда наибольшая поправка по модулю <= допуску.")
 
+    print("\nЧастные производные (строки F_i, столбцы по переменным)")
+    print_matrix(partials, headers=[f"d/d{name}" for name in variables])
+    print("На каждом шаге подставляем текущую точку. В уравнении для поправок")
+    print("сумма произведений частных производных на Delta_x_j плюс F_i равна 0.")
+    print("Переносим F_i вправо: правая часть системы равна -F_i.")
+
     summary = []
+    variable_pattern = re.compile(r"\b(?:" + "|".join(variables) + r")\b")
 
     def trace(step, x, matrix, values, delta, updated):
         correction = max(map(abs, delta))
         summary.append([str(step), *(f"{v:.13g}" for v in updated), f"{correction:.9g}"])
-        if step != 1:
+        if step > 2:
             return
 
-        print("\nПервый шаг")
-        print(f"1. Подставляем ({formatted(x)}) в функции. F = ({formatted(values)}).")
-        print("2. Выписываем частные производные. Строка соответствует функции, столбец — переменной.")
-        print_matrix(partials, headers=[f"d/d{name}" for name in variables])
-        print(f"3. Подставляем ({formatted(x)}) в производные. Справа записываем -F.")
+        coordinates = dict(zip(variables, x))
+
+        def substitute(formula):
+            return variable_pattern.sub(lambda match: f"({coordinates[match[0]]:.9g})", formula)
+
+        print(f"\nШаг {step}. Текущая точка: ({formatted(x)}).")
+        print("1. Считаем значения функций в этой точке.")
+        for i, (formula, value) in enumerate(zip(formulas, values), 1):
+            print(f"   F{i} = {substitute(formula)} = {value:.9g}")
+
+        print("2. Считаем частные производные и записываем правую часть.")
+        for i, (formulas_row, row, value) in enumerate(zip(partials, matrix, values), 1):
+            derivatives = ", ".join(f"{substitute(term)} = {v:.9g}" for term, v in zip(formulas_row, row))
+            rhs = 0.0 if value == 0 else -value
+            print(f"   Строка {i}: {derivatives}; справа -F{i} = -({value:.9g}) = {rhs:.9g}.")
         rows = [[f"{(v or 0):.9g}" for v in (*row, -f_value)] for row, f_value in zip(matrix, values)]
-        print_matrix(rows, headers=[f"d{name}" for name in variables] + ["-F"], bars=(len(x),))
-        print(f"   Решение системы даёт поправки: ({formatted(delta)}).")
-        print(f"4. Прибавляем их: ({formatted(x)}) + ({formatted(delta)}) = ({formatted(updated)}).")
+        print_matrix(rows, headers=[f"Delta_{name}" for name in variables] + ["-F_i"], bars=(len(x),))
+
+        print(f"3. Решаем систему для поправок. Delta_x = ({formatted(delta)}).")
+        print("4. Прибавляем поправку к каждой координате.")
+        for name, old, change, new in zip(variables, x, delta, updated):
+            print(f"   {name}: {old:.12g} + ({change:.12g}) = {new:.12g}")
+        comparison = "<=" if correction <= eps else ">"
+        print(f"5. Проверяем допуск: max(abs(Delta_x_j)) = {correction:.9g} {comparison} {eps:g}.")
 
     try:
         answer, history = newton_system(functions, jacobian, start, eps, steps, trace=trace)
