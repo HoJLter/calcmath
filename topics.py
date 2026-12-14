@@ -2,13 +2,14 @@
 
 import re
 from bisect import bisect_right
+from functools import partial
 from math import fsum, perm, prod
 
 from approximation import cubic_spline, least_squares_basis, linear_interpolation, newton_polynomial, ordered_points
 from differentiation import coefficient_system, differentiate
 from integration import RULES, integrate, integrate_to_tolerance
 from linear import print_matrix
-from nonlinear import bisect, newton_system, refine_root
+from nonlinear import bisect, newton_root, newton_system, refine_root
 from numerical import expression, finite
 
 
@@ -111,7 +112,7 @@ def system(custom):
     print("Проверка подстановкой: F = (" + formatted(f(*answer) for f in functions) + ").")
 
 
-def scalar(custom):
+def scalar(custom, *, use_newton=False):
     formula = input("f(x) = ") if custom else "x^3-x-2"
     f = expression(formula)
     a, b = vector(input("Границы a b: "), 2) if custom else (1.0, 2.0)
@@ -131,21 +132,51 @@ def scalar(custom):
 
     lo, hi = bisect(f, a, b, bisect_eps, steps, trace=trace)
     print(f"После половинного деления: [{lo:.12g}; {hi:.12g}]")
+    if lo == hi:
+        print(f"Корень: {lo:.12g}. Половинное деление нашло точный ноль функции.")
+        return
+
     start = lo / 2 + hi / 2
-    print("\n2. Уточнение методом простой итерации")
-    if custom:
-        update_formula = input("Введи phi(x) из эквивалентного уравнения x = phi(x): ")
+    if use_newton:
+        print("\n2. Уточнение методом Ньютона")
+        derivative_formula = input("f'(x) = ") if custom else "3*x^2 - 1"
+        second_formula = input("f''(x) для выбора конца [Enter — середина отрезка]: ").strip() if custom else "6*x"
+        derivative = expression(derivative_formula)
+        print(f"   f'(x) = {derivative_formula}; x_next = x - f(x) / f'(x).")
+        if second_formula:
+            second = expression(second_formula)
+            print(f"   Проверяем f(x) * f''(x) > 0 на концах; f''(x) = {second_formula}.")
+            for end in (lo, hi):
+                value = f(end) * second(end)
+                print(f"   x = {end:.12g}, произведение = {value:.9g}.")
+                if value > 0:
+                    start = end
+                    print(f"   Берём этот конец как x0 = {start:.12g}.")
+                    break
+            else:
+                print("   На концах условие не выполнено. Начинаем с середины.")
+        root, history = newton_root(f, derivative, start, eps, steps)
     else:
-        update_formula = "(x + 2)^(1/3)"
-        print("   Исходное уравнение: x^3 - x - 2 = 0.")
-        print("   Прибавляем x + 2 к обеим частям: x^3 = x + 2.")
-        print(f"   Берём кубический корень из обеих частей: x = {update_formula}.")
-    update = expression(update_formula)
-    print(f"   Считаем x_next = phi(x), где phi(x) = {update_formula}.")
-    root, history = refine_root(f, update, start, eps, steps)
+        print("\n2. Уточнение методом простой итерации")
+        if custom:
+            update_formula = input("Введи phi(x) из эквивалентного уравнения x = phi(x): ")
+        else:
+            update_formula = "(x + 2)^(1/3)"
+            print("   Исходное уравнение: x^3 - x - 2 = 0.")
+            print("   Прибавляем x + 2 к обеим частям: x^3 = x + 2.")
+            print(f"   Берём кубический корень из обеих частей: x = {update_formula}.")
+        update = expression(update_formula)
+        print(f"   Считаем x_next = phi(x), где phi(x) = {update_formula}.")
+        root, history = refine_root(f, update, start, eps, steps)
     print(f"Старт уточнения: x0 = {start:.12g}. Остановка: abs(x_next - x) <= {eps:g}.")
     for step, (old, new) in enumerate(zip(history, history[1:]), 1):
-        print(f"{step:2}. x_next = phi({old:.12g}) = {new:.12g}; изменение = {abs(new - old):.9g}")
+        if use_newton and f(old) == 0:
+            substitution = f"{old:.12g} (f(x) = 0)"
+        elif use_newton:
+            substitution = f"{old:.12g} - ({f(old):.9g}) / ({derivative(old):.9g})"
+        else:
+            substitution = f"phi({old:.12g})"
+        print(f"{step:2}. x_next = {substitution} = {new:.12g}; изменение = {abs(new - old):.9g}")
     print(f"Корень: {root:.12g}. Проверка подстановкой: f(x) = {f(root):.9g}.")
     change = abs(history[-1] - history[-2]) if len(history) > 1 else 0
     print(f"Итераций уточнения: {len(history) - 1}. Последнее изменение: {change:.3g}")
@@ -384,6 +415,7 @@ def derivative(custom):
 TOPICS = {
     "6": ("Ньютон для системы нелинейных уравнений", system),
     "11": ("Половинное деление с уточнением простой итерацией", scalar),
+    "7": ("Половинное деление с уточнением методом Ньютона", partial(scalar, use_newton=True)),
     "8": ("Интерполяция и метод наименьших квадратов", approximate),
     "9": ("Интегрирование и оценки Рунге", quadratures),
     "10": ("Дифференцирование методом неопределённых коэффициентов", derivative),
