@@ -129,9 +129,16 @@ def scalar(custom):
     lo, hi = bisect(f, a, b, bisect_eps, steps, trace=trace)
     print(f"После половинного деления: [{lo:.12g}; {hi:.12g}]")
     start = lo / 2 + hi / 2
-    update_formula = input("phi(x) для x_next = phi(x): ") if custom else "(x+2)^(1/3)"
+    print("\n2. Уточнение методом простой итерации")
+    if custom:
+        update_formula = input("Введи phi(x) из эквивалентного уравнения x = phi(x): ")
+    else:
+        update_formula = "(x + 2)^(1/3)"
+        print("   Исходное уравнение: x^3 - x - 2 = 0.")
+        print("   Прибавляем x + 2 к обеим частям: x^3 = x + 2.")
+        print(f"   Берём кубический корень из обеих частей: x = {update_formula}.")
     update = expression(update_formula)
-    print(f"\n2. Метод простой итерации: x_next = phi(x), где phi(x) = {update_formula}.")
+    print(f"   Считаем x_next = phi(x), где phi(x) = {update_formula}.")
     root, history = refine_root(f, update, start, eps, steps)
     print(f"Старт уточнения: x0 = {start:.12g}. Остановка: abs(x_next - x) <= {eps:g}.")
     for step, (old, new) in enumerate(zip(history, history[1:]), 1):
